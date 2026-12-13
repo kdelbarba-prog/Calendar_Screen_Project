@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -12,6 +13,7 @@ from dashboard.models import (
     HourlyForecast,
     TodayWeather,
     WeatherAlert,
+    WeatherSnapshot,
 )
 
 ICON_KEYS = frozenset(
@@ -157,3 +159,31 @@ def alert_from_nws(feature: dict[str, Any]) -> WeatherAlert | None:
     if not headline or not severity:
         return None
     return WeatherAlert(headline=str(headline), severity=str(severity))
+
+
+def whole_degrees(value: float | None) -> float | None:
+    """Round a temperature half-up to a whole degree (55.5 -> 56, -0.4 -> 0)."""
+    if value is None:
+        return None
+    return float(math.floor(value + 0.5)) + 0.0
+
+
+def round_snapshot(snapshot: WeatherSnapshot) -> WeatherSnapshot:
+    """Return a snapshot with every displayed temperature rounded to whole degrees."""
+    current = snapshot.current.model_copy(
+        update={
+            "temp": whole_degrees(snapshot.current.temp),
+            "feels_like": whole_degrees(snapshot.current.feels_like),
+        }
+    )
+    today = snapshot.today.model_copy(
+        update={"hi": whole_degrees(snapshot.today.hi), "lo": whole_degrees(snapshot.today.lo)}
+    )
+    hourly = [point.model_copy(update={"temp": whole_degrees(point.temp)}) for point in snapshot.hourly]
+    daily = [
+        point.model_copy(update={"hi": whole_degrees(point.hi), "lo": whole_degrees(point.lo)})
+        for point in snapshot.daily
+    ]
+    return snapshot.model_copy(
+        update={"current": current, "today": today, "hourly": hourly, "daily": daily}
+    )

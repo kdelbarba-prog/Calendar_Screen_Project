@@ -153,3 +153,33 @@ def test_doctor_command_loads_config_and_returns_diagnostic_status(
     monkeypatch.setattr("dashboard.__main__.run_doctor", lambda value: int(value is config))
 
     assert main() == 1
+
+
+def test_doctor_checks_emoji_font_only_when_a_calendar_uses_emoji(tmp_path) -> None:
+    """The emoji font check is skipped unless an enabled calendar has an emoji prefix."""
+    base = _config()
+    holidays = CalendarConfig(name="US Holidays", type="us_holidays", color="slate", emoji="🎉")
+    output = tmp_path / "output"
+    output.mkdir()
+    (output / "index.html").write_text("<html></html>", encoding="utf-8")
+    calls: list[str] = []
+
+    def run(config, check):
+        return run_doctor(
+            config,
+            output_path=output,
+            dns_lookup=lambda *_a, **_k: [],
+            https_probe=lambda *_a, **_k: SimpleNamespace(status_code=200, close=lambda: None),
+            command_runner=lambda *_a, **_k: subprocess.CompletedProcess([], 0, stdout="yes\n", stderr=""),
+            disk_usage=lambda _p: SimpleNamespace(free=10**10),
+            emoji_font_check=check,
+        )
+
+    no_emoji = base.model_copy(update={"calendars": []})
+    assert run(no_emoji, lambda: calls.append("called") or True) == 0
+    assert calls == []
+
+    with_emoji = base.model_copy(update={"calendars": [holidays]})
+    assert run(with_emoji, lambda: True) == 0
+    assert run(with_emoji, lambda: False) == 1  # missing font fails the doctor
+    assert run(with_emoji, lambda: None) == 0  # not checkable here (for example on Windows)

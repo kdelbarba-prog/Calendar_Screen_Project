@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 from datetime import datetime
@@ -77,7 +78,7 @@ def test_week_heights_are_left_to_actual_browser_content_and_forecasts_are_in_he
 def test_active_day_omits_duplicate_daily_forecast(sample_data: DashboardData) -> None:
     """The larger current/today weather summary replaces the active date's forecast."""
     html = render_page(sample_data)
-    today_cell = html.split('<div class="date-cell is-today"', 1)[1].split(
+    today_cell = re.split(r'<div class="date-cell month-(?:odd|even) is-today"', html, maxsplit=1)[1].split(
         '<div class="date-cell', 1
     )[0]
     script = (PROJECT_ROOT / "static" / "dashboard.js").read_text(encoding="utf-8")
@@ -92,8 +93,9 @@ def test_week_rows_use_intrinsic_content_height_and_resize_independently() -> No
     css = (PROJECT_ROOT / "static" / "dashboard.css").read_text(encoding="utf-8")
     script = (PROJECT_ROOT / "static" / "dashboard.js").read_text(encoding="utf-8")
 
-    assert "flex: 0 0 auto" in css
-    assert "grid-template-rows: 44px repeat(var(--lanes), 34px) max-content" in css
+    assert "flex: 1 0 auto" in css  # weeks share leftover height so the zone fills
+    assert ".is-measuring .week-grid" in css  # measured at natural height first
+    assert "repeat(var(--lanes)" not in css  # invalid when a week has zero bar lanes
     assert "min-height: max-content" in css
     assert "getBoundingClientRect().height" in script
     assert "new ResizeObserver(fitRenderedWeeks)" in script
@@ -112,7 +114,8 @@ def test_weather_and_date_header_alignment_styles() -> None:
 
     assert "align-items: flex-end" in weather_styles
     assert "weatherPanel.append(currentRow, summary)" in script
-    assert "background: #202a34" in date_styles
+    assert "background: var(--date-bg)" in date_styles
+    assert "--date-bg: #202a34" in css
     assert "padding-right: 6px" in forecast_styles
 
 
@@ -131,9 +134,10 @@ def test_weekday_header_and_date_dividers_extend_through_forecast_row(
     ]
     assert ".date-cell.is-today {" not in css
     assert ".date-cell.is-today .date-number {" in css
-    assert "border-right: 1px solid #44515c" in css
+    assert "border-right: 1px solid var(--divider)" in css
+    assert "--divider: #44515c" in css
     assert "querySelector(\".weekday-row\")" in script
-    assert "const background = element(\"div\", \"day-background\")" in script
+    assert 'element("div", `day-background ${monthParity(day)}`)' in script
     week_styles = css.split(".week-grid {", 1)[1].split("}", 1)[0]
     assert "padding: 0 0 8px" in week_styles
 

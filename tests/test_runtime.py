@@ -105,7 +105,7 @@ def test_fetch_once_isolates_a_raising_calendar_from_other_sources(
             ]
 
     monkeypatch.setattr(
-        "dashboard.services.fetch_once.IcsCalendarSource",
+        "dashboard.services.fetch_once.create_calendar_source",
         FakeCalendarSource,
     )
     monkeypatch.setattr(
@@ -349,3 +349,41 @@ def test_plain_http_calendar_urls_are_limited_to_loopback() -> None:
     assert _secret_url(local) == "http://127.0.0.1:8000/calendar.ics"
     with pytest.raises(CalendarSourceError, match="only localhost"):
         _secret_url(remote)
+
+
+def test_dev_watcher_detects_changes_and_rerenders_from_cache(tmp_path) -> None:
+    """Development mode re-renders when a watched file changes, without touching sources."""
+    import threading
+
+    from dashboard.services.runtime import snapshot_mtimes, watch_and_rerender
+
+    watched = tmp_path / "static"
+    watched.mkdir()
+    css = watched / "dashboard.css"
+    css.write_text("body {}", encoding="utf-8")
+    before = snapshot_mtimes([watched, tmp_path / "missing"])
+    assert list(before) == [str(css)]
+    css.write_text("body { color: red }", encoding="utf-8")
+    import os
+
+    os.utime(css, ns=(before[str(css)] + 5_000_000_000, before[str(css)] + 5_000_000_000))
+    assert snapshot_mtimes([watched]) != before
+
+    rendered = threading.Event()
+
+    class FakeRuntime:
+        def _render(self) -> None:
+            rendered.set()
+
+    stop = threading.Event()
+    thread = threading.Thread(
+        target=watch_and_rerender, args=(FakeRuntime(), stop, [watched]), kwargs={"interval": 0.05}
+    )
+    thread.start()
+    try:
+        assert not rendered.wait(0.3)  # nothing changed since the watcher started
+        os.utime(css, ns=(before[str(css)] + 9_000_000_000, before[str(css)] + 9_000_000_000))
+        assert rendered.wait(2.0)
+    finally:
+        stop.set()
+        thread.join()

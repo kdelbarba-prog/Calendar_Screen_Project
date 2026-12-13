@@ -8,6 +8,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
@@ -34,6 +35,7 @@ def run_doctor(
     https_probe: Callable[..., requests.Response] = requests.get,
     command_runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     disk_usage: Callable[[Path], object] = shutil.disk_usage,
+    emoji_font_check: Callable[[], bool | None] | None = None,
 ) -> int:
     """Check configuration, source connectivity, system time, storage, and rendered output."""
     failed = False
@@ -55,6 +57,9 @@ def run_doctor(
     hosts: list[tuple[str, str, str, int]] = []
     for calendar in config.calendars:
         if not calendar.enabled:
+            continue
+        if calendar.type != "ics":
+            report(True, f"source {calendar.name}", "built-in calendar needs no network")
             continue
         value = calendar.url
         url = value.get_secret_value() if isinstance(value, SecretStr) else value
@@ -150,9 +155,33 @@ def run_doctor(
     except OSError as exc:
         report(False, "disk space", f"usage check failed ({type(exc).__name__})")
 
+    if any(calendar.enabled and calendar.emoji for calendar in config.calendars):
+        emoji_installed = (emoji_font_check or _emoji_font_installed)()
+        if emoji_installed is not None:  # None means "cannot be checked on this platform"
+            report(
+                emoji_installed,
+                "emoji font",
+                "an emoji font is installed"
+                if emoji_installed
+                else "no emoji font found; run: sudo apt install fonts-noto-color-emoji",
+            )
+
     page_exists = (Path(output_path) / "index.html").is_file()
     report(page_exists, "rendered page", "output/index.html exists" if page_exists else "output/index.html is missing")
     return int(failed)
+
+
+def _emoji_font_installed() -> bool | None:
+    """Return whether fontconfig lists an emoji font, or None where that cannot be checked."""
+    if not sys.platform.startswith("linux") or shutil.which("fc-list") is None:
+        return None
+    try:
+        result = subprocess.run(
+            ["fc-list"], capture_output=True, text=True, timeout=10, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return "emoji" in result.stdout.casefold()
 
 
 def _is_loopback_host(hostname: str) -> bool:

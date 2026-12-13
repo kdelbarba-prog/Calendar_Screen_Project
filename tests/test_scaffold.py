@@ -53,9 +53,11 @@ def _contrast_ratio(first: str, second: str) -> float:
 def test_example_config_loads() -> None:
     """The committed example is valid and does not require feed secrets."""
     config = load_config(config_path=EXAMPLE_CONFIG)
-    assert len(config.calendars) == 1
+    assert [calendar.type for calendar in config.calendars] == ["ics", "us_holidays"]
     assert config.calendars[0].enabled is False
     assert config.calendars[0].refresh_minutes == 5
+    assert config.calendars[1].enabled is True
+    assert config.calendars[1].url_env_var is None
     assert config.display.timezone == "America/Chicago"
 
 

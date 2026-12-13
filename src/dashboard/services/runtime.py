@@ -16,7 +16,7 @@ import time
 from datetime import datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -24,7 +24,7 @@ from pydantic import ValidationError
 
 from dashboard.config import DashboardConfig, PROJECT_ROOT
 from dashboard.models import DashboardData, DashboardStatus, SourceStatus
-from dashboard.renderer import RenderError, render_output
+from dashboard.renderer import RenderError, client_options_for, render_output
 from dashboard.services.fetch_once import (
     DEFAULT_CACHE_PATH,
     empty_dashboard_data,
@@ -139,7 +139,7 @@ class DashboardRuntime:
         for calendar in self.config.calendars:
             if not calendar.enabled:
                 continue
-            source_id = calendar.url_env_var.lower()
+            source_id = calendar.source_id
             if self._is_due(source_id, local_now):
                 due_calendar_ids.add(source_id)
                 self._schedule_next(source_id, local_now, calendar.refresh_minutes)
@@ -257,7 +257,7 @@ class DashboardRuntime:
 
     def _apply_health(self, data: DashboardData, now: datetime) -> DashboardData:
         intervals = {
-            calendar.url_env_var.lower(): timedelta(minutes=calendar.refresh_minutes)
+            calendar.source_id: timedelta(minutes=calendar.refresh_minutes)
             for calendar in self.config.calendars
             if calendar.enabled
         }
@@ -296,6 +296,8 @@ class DashboardRuntime:
             backgrounds_path=background_path,
             backgrounds_enabled=self.config.backgrounds.enabled,
             change_minutes=self.config.backgrounds.change_minutes,
+            month_folders=self.config.backgrounds.month_folders,
+            client_options=client_options_for(self.config),
         )
 
     def _seconds_until_next(self, now: datetime) -> float:
@@ -347,7 +349,47 @@ def make_http_server(
     return ThreadingHTTPServer((host, port), DashboardRequestHandler)
 
 
-def run_dashboard(config: DashboardConfig) -> None:
+WATCH_INTERVAL_SECONDS = 2.0
+
+
+def snapshot_mtimes(directories: Iterable[Path]) -> dict[str, int]:
+    """Map every file under the directories to its modification time in nanoseconds."""
+    snapshot: dict[str, int] = {}
+    for directory in directories:
+        if not directory.is_dir():
+            continue
+        for path in directory.rglob("*"):
+            if path.is_file() and "__pycache__" not in path.parts:
+                try:
+                    snapshot[str(path)] = path.stat().st_mtime_ns
+                except OSError:
+                    continue
+    return snapshot
+
+
+def watch_and_rerender(
+    runtime: "DashboardRuntime",
+    stop_event: threading.Event,
+    directories: Iterable[Path],
+    *,
+    interval: float = WATCH_INTERVAL_SECONDS,
+) -> None:
+    """Re-render from cached state whenever a watched file changes (development mode)."""
+    watched = list(directories)
+    previous = snapshot_mtimes(watched)
+    while not stop_event.wait(interval):
+        current = snapshot_mtimes(watched)
+        if current == previous:
+            continue
+        previous = current
+        try:
+            runtime._render()
+            logger.info("Development mode: change detected, page re-rendered.")
+        except (OSError, RenderError) as exc:
+            logger.error("Development re-render failed (%s).", type(exc).__name__)
+
+
+def run_dashboard(config: DashboardConfig, *, dev: bool = False) -> None:
     """Start the cached display, scheduler, and local HTTP server until shutdown."""
     runtime = DashboardRuntime(config)
     now = datetime.now().astimezone()
@@ -370,10 +412,21 @@ def run_dashboard(config: DashboardConfig) -> None:
         name="dashboard-scheduler",
         daemon=True,
     )
+    watcher_thread: threading.Thread | None = None
+    if dev:
+        watcher_thread = threading.Thread(
+            target=watch_and_rerender,
+            args=(runtime, stop_event, [PROJECT_ROOT / "templates", PROJECT_ROOT / "static"]),
+            name="dashboard-dev-watch",
+            daemon=True,
+        )
     previous_sigterm = signal.getsignal(signal.SIGTERM)
     signal.signal(signal.SIGTERM, lambda _signum, _frame: stop_event.set())
     server_thread.start()
     scheduler_thread.start()
+    if watcher_thread is not None:
+        watcher_thread.start()
+        logger.info("Development mode: watching templates/ and static/ (config changes need a restart).")
     logger.info("Dashboard server listening on %s:%d.", config.server.host, config.server.port)
     try:
         while not stop_event.wait(0.5):
@@ -383,6 +436,8 @@ def run_dashboard(config: DashboardConfig) -> None:
     finally:
         stop_event.set()
         scheduler_thread.join()
+        if watcher_thread is not None:
+            watcher_thread.join()
         server.shutdown()
         server.server_close()
         server_thread.join()

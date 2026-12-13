@@ -28,6 +28,7 @@ from dashboard.sources.weather_common import (
     normalize_current,
     parse_datetime,
     probability,
+    round_snapshot,
     today_summary,
 )
 
@@ -175,7 +176,7 @@ class NWSWeatherProvider(WeatherProvider):
             )
             raise error from None
 
-        snapshot = WeatherSnapshot(
+        snapshot = round_snapshot(WeatherSnapshot(
             units=self.config.units,
             provider="nws",
             fallback_used=False,
@@ -186,7 +187,7 @@ class NWSWeatherProvider(WeatherProvider):
             daily=daily_points,
             alerts=alerts,
             radar_url=None,
-        )
+        ))
         self._status = SourceStatus(
             id="weather",
             name="Weather",

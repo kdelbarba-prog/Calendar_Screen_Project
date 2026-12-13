@@ -168,7 +168,7 @@ class IcsCalendarSource(CalendarSource):
         self._last_modified: str | None = None
         self._last_success: datetime | None = None
         self._status = SourceStatus(
-            id=config.url_env_var.lower(),
+            id=config.source_id,
             name=config.name,
             kind="calendar",
             state="error",
@@ -195,7 +195,7 @@ class IcsCalendarSource(CalendarSource):
 
         self._last_success = now
         self._status = SourceStatus(
-            id=self.config.url_env_var.lower(),
+            id=self.config.source_id,
             name=self.config.name,
             kind="calendar",
             state="ok",
@@ -336,7 +336,7 @@ class IcsCalendarSource(CalendarSource):
         """Keep status text generic and retain last success for stale-data callers."""
         stale = self._last_success is not None
         self._status = SourceStatus(
-            id=self.config.url_env_var.lower(),
+            id=self.config.source_id,
             name=self.config.name,
             kind="calendar",
             state="stale" if stale else "error",

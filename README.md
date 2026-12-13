@@ -21,6 +21,33 @@ authoritative schema for the generated `data.json` file.
   data or compares the NWS and Open-Meteo providers. Local weather icons are in
   `static/icons/`; provider failures use the configured fallback when available.
 
+## Calendar options
+
+Set these per calendar in `config/config.yaml` (copy new keys over from
+`config/config.example.yaml`; your own file is not tracked by git):
+
+- `type: us_holidays` adds a built-in US holiday calendar. It needs no URL and
+  no network. List names in `exclude` to hide holidays, for example
+  `exclude: ["Valentine's Day"]`.
+- `emoji: "⚽"` puts an emoji in front of every event title from that
+  calendar. On the Pi, install `fonts-noto-color-emoji` (the installer does).
+  Windows does not draw flag emoji, so prefer non-flag emoji.
+- `calendar_view.min_weeks` / `max_weeks` set how many weeks are shown. The page
+  shows as many as fit, never fewer than `min_weeks` (long days fold into
+  "+N more"), and stretches them to fill the screen.
+- `backgrounds.month_folders: true` also rotates images from a subfolder named
+  for the current month inside the backgrounds folder: `12`, `dec`, or
+  `december` (any capitalization). Images are chosen at random and new files
+  are picked up without a restart.
+
+## Development on Windows
+
+Run `.\dev.ps1` from the repository root (or press Ctrl+Shift+B in VS Code). It
+starts the app with `--dev`, which re-renders automatically when files in
+`templates/` or `static/` change, so a normal browser refresh shows your edits.
+Other modes: `.\dev.ps1 -Fresh`, `.\dev.ps1 -Mode sample -Scenario busy`,
+`.\dev.ps1 -Mode test`, and `.\dev.ps1 -Mode check`.
+
 ## Dashboard rendering
 
 - `python -m dashboard fetch-once` fetches configured sources and atomically

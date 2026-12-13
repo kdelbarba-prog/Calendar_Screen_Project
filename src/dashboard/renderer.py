@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
 import shutil
+from datetime import date
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Mapping
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from pydantic import ValidationError
 
-from dashboard.config import PROJECT_ROOT
+from dashboard.config import PROJECT_ROOT, DashboardConfig
 from dashboard.models import DashboardData
 from dashboard.services.backgrounds import prepare_backgrounds
 
@@ -125,8 +127,16 @@ def render_output(
     backgrounds_path: Path | str | None = None,
     backgrounds_enabled: bool = True,
     change_minutes: int = 60,
+    month_folders: bool = True,
+    today: date | None = None,
+    client_options: Mapping[str, Any] | None = None,
 ) -> DashboardData:
-    """Validate cached JSON, render index/data files, and copy local static assets."""
+    """Validate cached JSON, render index/data files, and copy local static assets.
+
+    ``today`` selects the month subfolder for backgrounds; it defaults to the date the
+    cached data was generated for. ``client_options`` (see :func:`client_options_for`)
+    carries page settings such as the minimum number of calendar weeks to keep visible.
+    """
     state_file = Path(state_path)
     output_directory = Path(output_path)
     try:
@@ -143,7 +153,7 @@ def render_output(
             raise RenderError(f"Dashboard state does not match the data contract: {errors}") from None
         raise RenderError(f"Dashboard state '{state_file}' is not valid JSON.") from None
 
-    html = render_page(data)
+    html = _version_static_urls(render_page(data))
     output_directory.mkdir(parents=True, exist_ok=True)
     _atomic_write(output_directory / "index.html", html.encode("utf-8"))
     _atomic_write(
@@ -158,12 +168,23 @@ def render_output(
             Path(backgrounds_path),
             output_directory / "backgrounds",
             enabled=backgrounds_enabled,
+            today=today or data.generated_at.date(),
+            month_folders=month_folders,
         )
-    client_config = {
+    client_config: dict[str, Any] = {
         "timezone": data.timezone,
         "backgrounds": prepared_backgrounds,
         "backgroundChangeMinutes": max(1, change_minutes),
+        "minWeeks": 1,
+        "clockSeconds": True,
+        "hour12": True,
+        **dict(client_options or {}),
     }
+    # The page never reloads, so it re-reads this file to pick up new backgrounds and settings.
+    _atomic_write(
+        output_directory / "client.json",
+        (json.dumps(client_config, ensure_ascii=True, separators=(",", ":")) + "\n").encode("utf-8"),
+    )
     script = (
         "\n<script>window.DASHBOARD_CONFIG="
         + json.dumps(client_config, ensure_ascii=True, separators=(",", ":"))
@@ -178,6 +199,36 @@ def render_output(
         rendered.replace("</body>", script + "</body>").encode("utf-8"),
     )
     return data
+
+
+def _static_version() -> str:
+    """Hash the page's CSS and JavaScript so changed files get new URLs."""
+    digest = hashlib.sha256()
+    for name in ("dashboard.css", "dashboard.js"):
+        path = STATIC_DIRECTORY / name
+        digest.update(path.read_bytes() if path.is_file() else b"")
+    return digest.hexdigest()[:10]
+
+
+def _version_static_urls(html: str) -> str:
+    """Append a content hash to the CSS/JS URLs.
+
+    Static files are served with a long cache lifetime, which is right for the Pi but
+    means an edited file would never reach the browser under an unchanged URL.
+    """
+    version = _static_version()
+    for name in ("dashboard.css", "dashboard.js"):
+        html = html.replace(f'"static/{name}"', f'"static/{name}?v={version}"')
+    return html
+
+
+def client_options_for(config: DashboardConfig) -> dict[str, Any]:
+    """Build the page settings that come from the dashboard configuration."""
+    return {
+        "minWeeks": config.calendar_view.min_weeks,
+        "clockSeconds": config.display.clock_show_seconds,
+        "hour12": config.display.time_format == "12h",
+    }
 
 
 def _atomic_write(path: Path, content: bytes) -> None:
