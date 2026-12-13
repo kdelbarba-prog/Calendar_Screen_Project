@@ -118,7 +118,7 @@ def test_nws_provider_resolves_and_caches_station_and_sends_user_agent() -> None
     snapshot = provider.fetch_snapshot(now=NOW)
 
     assert snapshot.provider == "nws"
-    assert snapshot.current.temp == pytest.approx(42.98)
+    assert snapshot.current.temp == 43.0
     assert snapshot.current.feels_like == pytest.approx(41.0)
     assert snapshot.current.precip_chance == 20
     assert snapshot.today.hi == 51
@@ -209,7 +209,7 @@ def test_nws_metric_units_are_requested_and_observation_stays_metric() -> None:
 
     snapshot = provider.fetch_snapshot(now=NOW)
 
-    assert snapshot.current.temp == pytest.approx(6.1)
+    assert snapshot.current.temp == 6.0
     assert snapshot.current.feels_like == pytest.approx(5.0)
     assert any("units=si" in str(call["url"]) for call in session.calls)
 
@@ -246,8 +246,8 @@ def test_openmeteo_maps_current_hourly_and_seven_daily_forecasts() -> None:
     snapshot = provider.fetch_snapshot(now=NOW)
 
     assert snapshot.provider == "openmeteo"
-    assert snapshot.current.temp == pytest.approx(48.2)
-    assert snapshot.current.feels_like == pytest.approx(45.1)
+    assert snapshot.current.temp == 48.0
+    assert snapshot.current.feels_like == 45.0
     assert snapshot.current.precip_chance == 20
     assert snapshot.current.icon_key == "partly_cloudy_day"
     assert snapshot.today.hi == 51

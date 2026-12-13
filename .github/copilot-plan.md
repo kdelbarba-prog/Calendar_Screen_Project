@@ -189,7 +189,7 @@ Then commit with a message that names the prompt (for example `P3: layout engine
 ## Prompt 1: Scaffold, config, palette, data contract
  
 ```text
-Read .github/copilot-instructions.md and the "Data contract" section of docs/COPILOT_PLAN.md. Create the scaffold:
+Read .github/copilot-instructions.md and the "Data contract" section of .github/copilot-plan.md. Create the scaffold:
 - src/dashboard/ (__init__, __main__, config.py, models.py, logging_setup.py), requirements.txt (pinned: requests, icalendar, recurring-ical-events, pydantic, pyyaml, python-dotenv, jinja2, pillow, tzdata), requirements-dev.txt (pytest, ruff), .gitignore (.env, config/config.yaml, cache/, output/, logs/, .venv, backgrounds/), README stub.
 - config/config.example.yaml: display (timezone, 12/24h, clock_show_seconds, night_theme {enabled, start, end}); calendars[] (unlimited) {name, type: ics, url_env_var, color (palette name), enabled, refresh_minutes (validated 1..1440, default 5), my_email (optional), show_declined: false, show_tentative: true}; calendar_view {min_weeks: 2, max_weeks: 6, line_budget, max_events_per_day, max_bar_lanes: 3, max_title_chars, max_lines_per_event, location_mode: city|full|none}; weather {provider: nws|openmeteo, fallback_provider, nws_station (optional override), lat, lon, units, refresh_minutes, user_agent}; backgrounds {folder, change_minutes, enabled}; server {host, port}.
 - config/colors.yaml: ~10 named colors, each with bg, fg, tentative_bg, tentative_fg (tentative = a lighter/softer shade of the SAME hue so the calendar is still identifiable).

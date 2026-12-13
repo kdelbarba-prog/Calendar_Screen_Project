@@ -14,14 +14,26 @@ calendars:
     url_env_var: HOME_CALENDAR_URL
     color: blue
     enabled: false
+    # Optional emoji shown before every event title from this calendar, e.g. "⚽".
+    emoji: null
     my_email: null
     show_declined: false
     show_tentative: true
 
+  # Built-in US holidays: no URL, no network. Add holiday names to `exclude` to hide them.
+  - name: US Holidays
+    type: us_holidays
+    color: slate
+    emoji: "🎉"
+    enabled: true
+    exclude: []
+
 calendar_view:
-  min_weeks: 2
+  # The page shows as many weeks as fit (at least min_weeks, at most max_weeks) and
+  # stretches them to fill the calendar area.
+  min_weeks: 4
   max_weeks: 6
-  # Kept for older config compatibility; visible weeks fit the 1300px calendar viewport.
+  # Kept for older config compatibility; visible weeks fit the calendar viewport.
   line_budget: 8
   max_events_per_day: 6
   max_bar_lanes: 3
@@ -43,6 +55,8 @@ backgrounds:
   folder: backgrounds
   change_minutes: 60
   enabled: true
+  # Also rotate images from a subfolder named for the current month (12, dec, or december).
+  month_folders: true
 
 server:
   host: 127.0.0.1

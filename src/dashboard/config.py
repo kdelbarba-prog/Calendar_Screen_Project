@@ -19,6 +19,7 @@ from pydantic import (
     ValidationError,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -72,19 +73,60 @@ class DisplayConfig(StrictModel):
         return value
 
 
+MAX_EMOJI_CODE_POINTS = 8
+
+
 class CalendarConfig(StrictModel):
-    """Settings for one ICS calendar source."""
+    """Settings for one calendar source (an ICS feed or a built-in calendar)."""
 
     name: str = Field(min_length=1)
-    type: Literal["ics"] = "ics"
-    url_env_var: str = Field(min_length=1)
+    type: Literal["ics", "us_holidays"] = "ics"
+    url_env_var: str | None = Field(default=None, min_length=1)
     color: str = Field(min_length=1)
     enabled: bool = True
     refresh_minutes: int = Field(default=5, ge=1, le=1440)
     my_email: str | None = None
     show_declined: bool = False
     show_tentative: bool = True
+    emoji: str | None = Field(
+        default=None,
+        description="Optional emoji shown before every event title from this calendar.",
+    )
+    exclude: list[str] = Field(
+        default_factory=list,
+        description="Built-in holiday calendars only: holiday names to leave out.",
+    )
     url: SecretStr | None = Field(default=None, exclude=True, repr=False)
+
+    @field_validator("emoji")
+    @classmethod
+    def validate_emoji(cls, value: str | None) -> str | None:
+        """Allow a short emoji string; empty strings mean no emoji."""
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if len(value) > MAX_EMOJI_CODE_POINTS:
+            raise ValueError(f"must be at most {MAX_EMOJI_CODE_POINTS} characters")
+        return value
+
+    @model_validator(mode="after")
+    def require_url_variable_for_feeds(self) -> "CalendarConfig":
+        """ICS feeds need a URL variable; built-in calendars do not use one."""
+        if self.type == "ics" and not self.url_env_var:
+            raise ValueError("url_env_var is required for type 'ics'")
+        if self.type != "us_holidays" and self.exclude:
+            raise ValueError("exclude is only supported for type 'us_holidays'")
+        return self
+
+    @property
+    def source_id(self) -> str:
+        """Return the stable, URL-free identifier used for caches and health status."""
+        if self.url_env_var:
+            return self.url_env_var.lower()
+        slug = re.sub(r"[^a-z0-9]+", "_", self.name.casefold()).strip("_") or "calendar"
+        return f"{self.type}_{slug}"
 
 
 class CalendarViewConfig(StrictModel):
@@ -132,6 +174,10 @@ class BackgroundConfig(StrictModel):
     folder: str = "backgrounds"
     change_minutes: int = Field(default=60, ge=1)
     enabled: bool = True
+    month_folders: bool = Field(
+        default=True,
+        description="Also rotate images from a subfolder named for the current month.",
+    )
 
 
 class ServerConfig(StrictModel):
@@ -236,6 +282,9 @@ def load_config(
     load_dotenv(dotenv_path=dotenv_path, override=False)
     resolved_calendars = []
     for index, calendar in enumerate(config.calendars):
+        if calendar.url_env_var is None:
+            resolved_calendars.append(calendar)
+            continue
         feed_url = os.environ.get(calendar.url_env_var)
         if calendar.enabled and not feed_url:
             raise ConfigError(

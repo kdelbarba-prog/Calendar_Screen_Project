@@ -18,6 +18,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y \
     ca-certificates \
     chromium \
     curl \
+    fonts-noto-color-emoji \
     git \
     python3 \
     python3-venv \

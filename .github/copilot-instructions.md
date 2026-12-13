@@ -6,7 +6,7 @@ Development: Windows 11 + VS Code. Use pathlib, never hardcode path separators, 
 ## Architecture
 - Pipeline: sources -> fetcher -> cache/state.json (atomic write) -> Jinja2 renderer -> static HTML + data.json -> local stdlib http.server -> Chromium kiosk.
 - `CalendarSource` and `WeatherProvider` abstract base classes in `src/dashboard/sources/`. New sources implement these and are selected by `type:` / `provider:` in config.
-- The page consumes only `data.json`, defined by the pydantic model `DashboardData` in `models.py` (see the "Data contract" section of docs/COPILOT_PLAN.md). Do not change field names without updating the model, tests/fixtures/sample_data.json, tests, and that section.
+- The page consumes only `data.json`, defined by the pydantic model `DashboardData` in `models.py` (see the "Data contract" section of .github/copilot-plan.md). Do not change field names without updating the model, tests/fixtures/sample_data.json, tests, and that section.
 - Calendar parsing uses `icalendar` + `recurring-ical-events`. Never hand-roll RRULE logic.
 - All datetimes are timezone-aware. Convert to the configured local timezone only at the render layer. Handle all-day, multi-day, and DST explicitly.
 - Time is injected: logic functions take `now`/`today` as parameters. Only entry points (CLI, scheduler) call `datetime.now()`.

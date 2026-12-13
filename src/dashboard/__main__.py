@@ -14,14 +14,20 @@ from dashboard.config import CONFIG_DIRECTORY, PROJECT_ROOT, ConfigError, load_c
 from dashboard.doctor import run_doctor
 from dashboard.logging_setup import setup_logging
 from dashboard.models import DashboardData, Event
-from dashboard.renderer import RenderError, apply_scenario, check_budget, render_output
+from dashboard.renderer import (
+    RenderError,
+    apply_scenario,
+    check_budget,
+    client_options_for,
+    render_output,
+)
 from dashboard.services import layout_calendar, merge_events, render_calendar_ascii
 from dashboard.services.fetch_once import DEFAULT_CACHE_PATH, fetch_once
 from dashboard.services.runtime import run_dashboard
 from dashboard.sources import (
     CalendarSourceError,
-    IcsCalendarSource,
     WeatherProviderError,
+    create_calendar_source,
     create_weather_provider,
     fetch_weather,
 )
@@ -65,9 +71,14 @@ def main() -> int:
         "fetch-once",
         help="fetch configured sources and atomically update cache/state.json",
     )
-    commands.add_parser(
+    run_parser = commands.add_parser(
         "run",
         help="run the dashboard scheduler and local HTTP server",
+    )
+    run_parser.add_argument(
+        "--dev",
+        action="store_true",
+        help="re-render automatically when templates/ or static/ files change",
     )
     commands.add_parser(
         "doctor",
@@ -112,7 +123,7 @@ def main() -> int:
         for calendar_config in config.calendars:
             if not calendar_config.enabled:
                 continue
-            source = IcsCalendarSource(
+            source = create_calendar_source(
                 calendar_config,
                 timezone_name=config.display.timezone,
                 user_agent=config.weather.user_agent,
@@ -136,6 +147,11 @@ def main() -> int:
             max_title_chars=config.calendar_view.max_title_chars,
             location_mode=config.calendar_view.location_mode,
             time_format=config.display.time_format,
+            emoji_by_calendar={
+                calendar.name: calendar.emoji
+                for calendar in config.calendars
+                if calendar.enabled and calendar.emoji
+            },
         )
         sys.stdout.write(render_calendar_ascii(view) + "\n")
         return int(failed)
@@ -155,7 +171,7 @@ def main() -> int:
         for calendar_config in config.calendars:
             if not calendar_config.enabled:
                 continue
-            source = IcsCalendarSource(
+            source = create_calendar_source(
                 calendar_config,
                 timezone_name=config.display.timezone,
                 user_agent=config.weather.user_agent,
@@ -255,7 +271,7 @@ def main() -> int:
     if args.command == "run":
         try:
             config = load_config()
-            run_dashboard(config)
+            run_dashboard(config, dev=args.dev)
         except ConfigError as exc:
             logger.error("Configuration check failed: %s", exc)
             return 1
@@ -300,6 +316,9 @@ def main() -> int:
                         backgrounds_path=background_path,
                         backgrounds_enabled=config.backgrounds.enabled,
                         change_minutes=config.backgrounds.change_minutes,
+                        month_folders=config.backgrounds.month_folders,
+                        today=datetime.now(ZoneInfo(config.display.timezone)).date(),
+                        client_options=client_options_for(config),
                     )
             except (OSError, ValueError, RenderError) as exc:
                 logger.error("Render failed: %s", exc)
@@ -312,6 +331,8 @@ def main() -> int:
                     backgrounds_path=background_path,
                     backgrounds_enabled=config.backgrounds.enabled,
                     change_minutes=config.backgrounds.change_minutes,
+                    month_folders=config.backgrounds.month_folders,
+                    client_options=client_options_for(config),
                 )
             except (RenderError, OSError) as exc:
                 logger.error("Render failed: %s", exc)

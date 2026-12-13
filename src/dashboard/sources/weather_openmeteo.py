@@ -23,6 +23,7 @@ from dashboard.sources.weather_common import (
     icon_for_condition,
     normalize_current,
     parse_datetime,
+    round_snapshot,
     today_summary,
 )
 
@@ -293,7 +294,7 @@ class OpenMeteoWeatherProvider(WeatherProvider):
                 "precip_chance": matching_hour.precip_chance if matching_hour else None
             }
         )
-        return WeatherSnapshot(
+        return round_snapshot(WeatherSnapshot(
             units=self.config.units,
             provider="openmeteo",
             fallback_used=False,
@@ -304,4 +305,4 @@ class OpenMeteoWeatherProvider(WeatherProvider):
             daily=daily,
             alerts=[],
             radar_url=None,
-        )
+        ))

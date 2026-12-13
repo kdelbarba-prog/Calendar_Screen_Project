@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Iterable, Literal
+from typing import Iterable, Literal, Mapping
 from zoneinfo import ZoneInfo
 
 from dashboard.location import LocationMode, format_location
@@ -62,6 +62,17 @@ def _truncate(value: str, max_chars: int) -> str:
     return normalized[: max_chars - 3].rstrip() + "..."
 
 
+def _prefix_emoji(title: str, emoji: str | None, max_chars: int) -> str:
+    """Return a display title with an optional emoji prefix.
+
+    The emoji is never truncated: only the title is shortened, to leave room for
+    the emoji glyph and the space after it.
+    """
+    if not emoji:
+        return _truncate(title, max_chars)
+    return f"{emoji} {_truncate(title, max(1, max_chars - 2))}"
+
+
 def _format_time(value: datetime, time_format: TimeFormat) -> str:
     """Format a local event time without platform-specific strftime directives."""
     if time_format == "24h":
@@ -88,6 +99,7 @@ def _prepare_events(
     timezone_name: str,
     max_title_chars: int,
     location_mode: LocationMode,
+    emoji_by_calendar: Mapping[str, str] | None = None,
 ) -> list[_PreparedEvent]:
     """Validate, localize, and prepare input events for the layout."""
     tz = ZoneInfo(timezone_name)
@@ -103,7 +115,11 @@ def _prepare_events(
             raise ValueError(f"event {event.title!r} must end after it starts")
         display_event = event.model_copy(
             update={
-                "title": _truncate(event.title, max_title_chars),
+                "title": _prefix_emoji(
+                    event.title,
+                    (emoji_by_calendar or {}).get(event.calendar_name),
+                    max_title_chars,
+                ),
                 "location": format_location(event.location, location_mode) or None,
             }
         )
@@ -264,12 +280,15 @@ def layout_calendar(
     location_mode: LocationMode = "city",
     time_format: TimeFormat = "12h",
     first_weekday: int = 6,
+    emoji_by_calendar: Mapping[str, str] | None = None,
 ) -> CalendarView:
     """Build a height-fitted calendar view from events and explicit local today.
 
     ``line_budget`` remains accepted for API compatibility. The browser fits
     these rendered weeks using their actual content heights, which depend on
-    font metrics and the available width.
+    font metrics and the available width, then stretches them to fill the zone.
+    ``emoji_by_calendar`` maps a calendar name to an emoji prefixed to its
+    event titles.
     """
     if today is None:
         raise ValueError("today must be supplied")
@@ -285,6 +304,7 @@ def layout_calendar(
         timezone_name=timezone_name,
         max_title_chars=max_title_chars,
         location_mode=location_mode,
+        emoji_by_calendar=emoji_by_calendar,
     )
     start = _week_start(today, first_weekday)
     weeks: list[CalendarWeek] = []

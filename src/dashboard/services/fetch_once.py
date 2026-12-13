@@ -26,7 +26,7 @@ from dashboard.models import (
 from dashboard.services.agenda import merge_events
 from dashboard.services.month_layout import layout_calendar
 from dashboard.sources import (
-    IcsCalendarSource,
+    create_calendar_source,
     fetch_weather,
 )
 
@@ -62,23 +62,23 @@ def fetch_once(
     for calendar_config in config.calendars:
         if not calendar_config.enabled:
             continue
-        selected = calendar_ids is None or calendar_config.url_env_var.lower() in calendar_ids
-        source_file = _calendar_cache_path(source_directory, calendar_config.url_env_var)
+        selected = calendar_ids is None or calendar_config.source_id in calendar_ids
+        source_file = _calendar_cache_path(source_directory, calendar_config.source_id)
         cached_events, cached_status = _read_calendar_cache(source_file)
         if not selected:
             events.extend(cached_events)
             source_statuses.append(
                 _aged_status(
-                    cached_status or _previous_status(previous, calendar_config.url_env_var.lower()),
+                    cached_status or _previous_status(previous, calendar_config.source_id),
                     now=local_now,
                     interval=timedelta(minutes=calendar_config.refresh_minutes),
                     kind="calendar",
-                    source_id=calendar_config.url_env_var.lower(),
+                    source_id=calendar_config.source_id,
                     name=calendar_config.name,
                 )
             )
             continue
-        source = IcsCalendarSource(
+        source = create_calendar_source(
             calendar_config,
             timezone_name=config.display.timezone,
             user_agent=config.weather.user_agent,
@@ -101,10 +101,10 @@ def fetch_once(
             fetched_events = cached_events
             events.extend(fetched_events)
             source_status = _failed_status(
-                cached_status or _previous_status(previous, calendar_config.url_env_var.lower()),
+                cached_status or _previous_status(previous, calendar_config.source_id),
                 now=local_now,
                 interval=timedelta(minutes=calendar_config.refresh_minutes),
-                source_id=calendar_config.url_env_var.lower(),
+                source_id=calendar_config.source_id,
                 name=calendar_config.name,
                 kind="calendar",
             )
@@ -123,6 +123,7 @@ def fetch_once(
         max_title_chars=config.calendar_view.max_title_chars,
         location_mode=config.calendar_view.location_mode,
         time_format=config.display.time_format,
+        emoji_by_calendar=_emoji_by_calendar(config),
     )
 
     previous_weather_status = _previous_status(previous, "weather")
@@ -223,7 +224,7 @@ def empty_dashboard_data(config: DashboardConfig, *, now: datetime) -> Dashboard
     }
     sources = [
         SourceStatus(
-            id=calendar.url_env_var.lower(),
+            id=calendar.source_id,
             name=calendar.name,
             kind="calendar",
             state="error",
@@ -267,8 +268,18 @@ def empty_dashboard_data(config: DashboardConfig, *, now: datetime) -> Dashboard
             max_title_chars=config.calendar_view.max_title_chars,
             location_mode=config.calendar_view.location_mode,
             time_format=config.display.time_format,
+            emoji_by_calendar=_emoji_by_calendar(config),
         ),
     )
+
+
+def _emoji_by_calendar(config: DashboardConfig) -> dict[str, str]:
+    """Map each configured calendar name to its optional emoji prefix."""
+    return {
+        calendar.name: calendar.emoji
+        for calendar in config.calendars
+        if calendar.enabled and calendar.emoji
+    }
 
 
 def save_state(data: DashboardData, path: Path | str) -> None:

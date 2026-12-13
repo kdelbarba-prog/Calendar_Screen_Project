@@ -3,6 +3,24 @@
   cursor: none !important;
 }
 
+:root {
+  /* One base day color; only the month (odd vs even) changes it. */
+  --day-bg: #18212a;
+  --day-bg-alt: #1f2b37;
+  --date-bg: #202a34;
+  --date-bg-alt: #283644;
+  --divider: #44515c;
+  --date-row-height: 44px;
+  --lane-height: 34px;
+}
+
+.night-theme {
+  --day-bg: #131a21;
+  --day-bg-alt: #19232d;
+  --date-bg: #19222b;
+  --date-bg-alt: #202c37;
+}
+
 html,
 body {
   width: 1080px;
@@ -12,7 +30,7 @@ body {
   cursor: none;
   background: #101820;
   color: #fff;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: Arial, Helvetica, sans-serif, "Noto Color Emoji", "Segoe UI Emoji", "Apple Color Emoji";
 }
 
 body {
@@ -67,6 +85,13 @@ body {
   font-variant-numeric: tabular-nums;
   letter-spacing: -4px;
   line-height: 1;
+}
+
+.clock .ampm {
+  margin-left: 0.12em;
+  font-size: 0.4em;
+  font-weight: 400;
+  letter-spacing: 0;
 }
 
 .date-label {
@@ -181,14 +206,21 @@ body {
 .week-grid {
   position: relative;
   display: grid;
-  flex: 0 0 auto;
+  /* Weeks share any leftover calendar height equally, so the grid fills the zone. */
+  flex: 1 0 auto;
   min-height: 0;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  grid-template-rows: 44px repeat(var(--lanes), 34px) max-content;
+  /* Real row sizes are set per week by the template/script (date row, lanes, chip row). */
+  grid-template-rows: var(--date-row-height) 1fr;
   column-gap: 0;
   row-gap: 2px;
   padding: 0 0 8px;
   border-bottom: 2px solid #52616d;
+}
+
+/* While the script measures natural week heights, weeks must not stretch. */
+.is-measuring .week-grid {
+  flex: 0 0 auto;
 }
 
 .day-backgrounds {
@@ -197,12 +229,12 @@ body {
 
 .day-background {
   z-index: 0;
-  border-right: 1px solid #44515c;
-  background: #18212a;
+  border-right: 1px solid var(--divider);
+  background: var(--day-bg);
 }
 
-.day-background:nth-child(even) {
-  background: #1b252e;
+.day-background.month-odd {
+  background: var(--day-bg-alt);
 }
 
 .date-cell,
@@ -219,11 +251,15 @@ body {
   gap: 4px;
   overflow: visible;
   padding: 0 4px;
-  border-right: 1px solid #44515c;
-  background: #202a34;
+  border-right: 1px solid var(--divider);
+  background: var(--date-bg);
   font-size: 24px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.date-cell.month-odd {
+  background: var(--date-bg-alt);
 }
 
 .date-cell.is-today .date-number {
@@ -354,6 +390,10 @@ body {
   color: var(--chip-fg);
   font-size: 13px;
   line-height: 1.12;
+}
+
+.event-chip.is-trimmed {
+  display: none;
 }
 
 .chip-time {
