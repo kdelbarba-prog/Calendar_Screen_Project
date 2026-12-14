@@ -133,6 +133,7 @@ class UsHolidaysSource(CalendarSource):
                     location=None,
                     description_short=None,
                     status="normal",
+                    pinned=True,
                 )
             )
         self._status = SourceStatus(

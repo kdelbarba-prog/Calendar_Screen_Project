@@ -239,6 +239,7 @@ body {
 
 .date-cell,
 .event-bar,
+.holiday-cell,
 .chip-cell {
   position: relative;
   z-index: 1;
@@ -367,6 +368,13 @@ body {
 .bar-title {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.holiday-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 4px 0;
 }
 
 .chip-cell {

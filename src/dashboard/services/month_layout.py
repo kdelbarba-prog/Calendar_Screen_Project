@@ -225,6 +225,7 @@ def _layout_week(
         ]
         day_chips.sort(
             key=lambda event: (
+                not event.event.pinned,
                 not event.event.all_day,
                 event.event.start.astimezone(timezone.utc),
                 event.event.title.casefold(),
@@ -245,6 +246,7 @@ def _layout_week(
                 location=event.event.location,
                 calendar=event.event.color,
                 status=event.event.status,
+                pinned=event.event.pinned,
             )
             for event in shown
         ]

@@ -221,7 +221,7 @@
       weekGrid.style.setProperty("--lanes", laneCount);
       // Spell the rows out so the grid stays valid with zero bar lanes (repeat(0, ...) is invalid).
       weekGrid.style.gridTemplateRows =
-        `var(--date-row-height)${" var(--lane-height)".repeat(laneCount)} 1fr`;
+        `var(--date-row-height) auto${" var(--lane-height)".repeat(laneCount)} 1fr`;
       weekGrid.setAttribute("aria-label", `Week beginning ${week.start}`);
 
       const backgrounds = element("div", "day-backgrounds");
@@ -230,7 +230,7 @@
       week.days.forEach((day, index) => {
         const background = element("div", `day-background ${monthParity(day)}`);
         background.style.gridColumn = String(index + 1);
-        background.style.gridRow = `1 / span ${laneCount + 2}`;
+        background.style.gridRow = `1 / span ${laneCount + 3}`;
         backgrounds.append(background);
       });
       weekGrid.append(backgrounds);
@@ -286,23 +286,40 @@
         barElement.style.setProperty("--bar-bg", palette.bg);
         barElement.style.setProperty("--bar-fg", palette.fg);
         barElement.style.gridColumn = `${bar.col_start + 1} / span ${bar.col_span}`;
-        barElement.style.gridRow = String(bar.lane + 2);
+        barElement.style.gridRow = String(bar.lane + 3);
         barElement.append(element("span", "bar-title", bar.title));
         weekGrid.append(barElement);
       });
 
       week.days.forEach((day, index) => {
+        const pinned = (day.chips || []).filter((chip) => chip.pinned);
+        if (pinned.length) {
+          const holidayCell = element("div", "holiday-cell");
+          holidayCell.style.gridColumn = String(index + 1);
+          holidayCell.style.gridRow = "2";
+          pinned.forEach((chip) => {
+            const palette = paletteFor(data, chip.calendar);
+            const chipElement = element("div", `event-chip status-${chip.status}`);
+            chipElement.dataset.calendar = chip.calendar;
+            chipElement.style.setProperty("--chip-bg", palette.bg);
+            chipElement.style.setProperty("--chip-fg", palette.fg);
+            chipElement.style.setProperty("--tentative-border", palette.bg);
+            chipElement.append(element("span", "chip-title", chip.title));
+            holidayCell.append(chipElement);
+          });
+          weekGrid.append(holidayCell);
+        }
         const cell = element("div", "chip-cell");
         cell.style.gridColumn = String(index + 1);
         const firstRow = (week.bars || []).reduce(
           (row, bar) =>
             bar.col_start <= index && index < bar.col_start + bar.col_span
-              ? Math.max(row, bar.lane + 3)
+              ? Math.max(row, bar.lane + 4)
               : row,
-          2,
+          3,
         );
-        cell.style.gridRow = `${firstRow} / ${laneCount + 3}`;
-        (day.chips || []).forEach((chip) => {
+        cell.style.gridRow = `${firstRow} / ${laneCount + 4}`;
+        (day.chips || []).filter((chip) => !chip.pinned).forEach((chip) => {
           const palette = paletteFor(data, chip.calendar);
           const tentative = chip.status === "tentative";
           const chipElement = element("div", `event-chip status-${chip.status}`);
