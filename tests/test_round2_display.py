@@ -316,3 +316,23 @@ def test_static_urls_change_when_css_or_js_changes(
     assert css_url.search(first) and js_url.search(first)
     assert css_url.search(first).group(1) == css_url.search(again).group(1)
     assert css_url.search(first).group(1) != css_url.search(changed).group(1)
+
+
+def test_chips_move_up_on_days_a_bar_does_not_cross(sample_data: DashboardData) -> None:
+    """Chips start under the lowest bar covering that day, or under the date row if none does."""
+    payload = sample_data.model_dump(mode="json")
+    week = payload["calendar"]["weeks"][0]
+    week["lanes"] = 1
+    week["bars"] = [
+        {**(week["bars"][0] if week["bars"] else {}), "lane": 0, "col_start": 0, "col_span": 2}
+    ]
+    if len(week["bars"][0]) < 8:
+        pytest.skip("fixture has no bar to copy fields from")
+    html = _week_html(render_page(DashboardData.model_validate(payload)), 0)
+    cells = re.findall(r'class="chip-cell" style="grid-column: (\d); grid-row: ([^;]+);', html)
+    rows = {int(col): row for col, row in cells}
+    assert rows[1] == rows[2] == "3 / 4"  # covered by the bar: below lane 0
+    assert all(rows[col] == "2 / 4" for col in range(3, 8))  # free: straight under the date row
+
+    js = (PROJECT_ROOT / "static" / "dashboard.js").read_text(encoding="utf-8")
+    assert "bar.lane + 3" in js and "laneCount + 3" in js

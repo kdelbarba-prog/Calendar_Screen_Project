@@ -88,8 +88,12 @@
           {% endfor %}
           {% for day in week.days %}
           {% set color_index = loop.index %}
-          {% set chip_row = week.lanes + 2 %}
-          <div class="chip-cell" style="grid-column: {{ color_index }}; grid-row: {{ chip_row }};">
+          {% set day_index = loop.index0 %}
+          {% set ns = namespace(first_row=2) %}
+          {% for bar in week.bars if bar.col_start <= day_index < bar.col_start + bar.col_span %}
+          {% set ns.first_row = [ns.first_row, bar.lane + 3]|max %}
+          {% endfor %}
+          <div class="chip-cell" style="grid-column: {{ color_index }}; grid-row: {{ ns.first_row }} / {{ week.lanes + 3 }};">
             {% for chip in day.chips %}
             {% set color = data.get('palette', {}).get(chip.calendar, {}) %}
             {% set bg = color.get('tentative_bg', color.get('bg', '#455A64')) if chip.status == 'tentative' else color.get('bg', '#455A64') %}
