@@ -294,7 +294,14 @@
       week.days.forEach((day, index) => {
         const cell = element("div", "chip-cell");
         cell.style.gridColumn = String(index + 1);
-        cell.style.gridRow = String(laneCount + 2);
+        const firstRow = (week.bars || []).reduce(
+          (row, bar) =>
+            bar.col_start <= index && index < bar.col_start + bar.col_span
+              ? Math.max(row, bar.lane + 3)
+              : row,
+          2,
+        );
+        cell.style.gridRow = `${firstRow} / ${laneCount + 3}`;
         (day.chips || []).forEach((chip) => {
           const palette = paletteFor(data, chip.calendar);
           const tentative = chip.status === "tentative";
