@@ -20,6 +20,7 @@ fi
 exec "$CHROMIUM" \
     --ozone-platform=wayland \
     --kiosk \
+    --password-store=basic \
     --force-device-scale-factor=2 \
     --noerrdialogs \
     --disable-infobars \
