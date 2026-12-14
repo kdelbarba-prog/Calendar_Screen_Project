@@ -47,6 +47,7 @@ class Event(StrictModel):
     location: str | None
     description_short: str | None
     status: EventStatus
+    pinned: bool = False
 
 
 class SourceStatus(StrictModel):
@@ -167,6 +168,7 @@ class EventChip(StrictModel):
     location: str | None
     calendar: str
     status: EventStatus
+    pinned: bool = False
 
 
 class CalendarDay(StrictModel):

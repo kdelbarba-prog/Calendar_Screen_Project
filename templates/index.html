@@ -52,14 +52,14 @@
           {% endfor %}
         </div>
         {% for week in calendar.weeks %}
-        {# Rows: date row, one row per bar lane, then the chip row. Spelling them out (instead of
+        {# Rows: date row, pinned (holiday) row, one row per bar lane, then the chip row. Spelling them out (instead of
            repeat(var(--lanes), ...)) keeps the grid valid when a week has no bars, so day
            backgrounds and dividers always span the whole week. #}
-        <section class="week-grid" style="--lanes: {{ week.lanes }}; grid-template-rows: var(--date-row-height){% for _ in range(week.lanes) %} var(--lane-height){% endfor %} 1fr;" aria-label="Week beginning {{ week.start }}">
+        <section class="week-grid" style="--lanes: {{ week.lanes }}; grid-template-rows: var(--date-row-height) auto{% for _ in range(week.lanes) %} var(--lane-height){% endfor %} 1fr;" aria-label="Week beginning {{ week.start }}">
           <div class="day-backgrounds" aria-hidden="true">
             {% for day in week.days %}
             {% set month_number = (day.date[5:7]|int) if day.date is string else day.date.month %}
-            <div class="day-background month-{{ 'odd' if month_number % 2 else 'even' }}" style="grid-column: {{ loop.index }}; grid-row: 1 / span {{ week.lanes + 2 }};"></div>
+            <div class="day-background month-{{ 'odd' if month_number % 2 else 'even' }}" style="grid-column: {{ loop.index }}; grid-row: 1 / span {{ week.lanes + 3 }};"></div>
             {% endfor %}
           </div>
           {% for day in week.days %}
@@ -82,19 +82,29 @@
           {% endfor %}
           {% for bar in week.bars %}
           {% set color = data.get('palette', {}).get(bar.calendar, {}) %}
-          <div class="event-bar status-{{ bar.status }}{% if bar.continues_left %} continues-left{% endif %}{% if bar.continues_right %} continues-right{% endif %}" data-calendar="{{ bar.calendar }}" style="--bar-bg: {{ color.get('bg', '#455A64') }}; --bar-fg: {{ color.get('fg', '#FFFFFF') }}; --tentative-border: {{ color.get('bg', '#455A64') }}; grid-column: {{ bar.col_start + 1 }} / span {{ bar.col_span }}; grid-row: {{ bar.lane + 2 }};">
+          <div class="event-bar status-{{ bar.status }}{% if bar.continues_left %} continues-left{% endif %}{% if bar.continues_right %} continues-right{% endif %}" data-calendar="{{ bar.calendar }}" style="--bar-bg: {{ color.get('bg', '#455A64') }}; --bar-fg: {{ color.get('fg', '#FFFFFF') }}; --tentative-border: {{ color.get('bg', '#455A64') }}; grid-column: {{ bar.col_start + 1 }} / span {{ bar.col_span }}; grid-row: {{ bar.lane + 3 }};">
             <span class="bar-title">{{ bar.title }}</span>
           </div>
           {% endfor %}
           {% for day in week.days %}
           {% set color_index = loop.index %}
           {% set day_index = loop.index0 %}
-          {% set ns = namespace(first_row=2) %}
+          {% if day.chips|selectattr('pinned')|list %}
+          <div class="holiday-cell" style="grid-column: {{ color_index }}; grid-row: 2;">
+            {% for chip in day.chips if chip.pinned %}
+            {% set color = data.get('palette', {}).get(chip.calendar, {}) %}
+            <div class="event-chip status-{{ chip.status }}" data-calendar="{{ chip.calendar }}" style="--chip-bg: {{ color.get('bg', '#455A64') }}; --chip-fg: {{ color.get('fg', '#FFFFFF') }}; --tentative-border: {{ color.get('bg', '#455A64') }};">
+              <span class="chip-title">{{ chip.title }}</span>
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+          {% set ns = namespace(first_row=3) %}
           {% for bar in week.bars if bar.col_start <= day_index < bar.col_start + bar.col_span %}
-          {% set ns.first_row = [ns.first_row, bar.lane + 3]|max %}
+          {% set ns.first_row = [ns.first_row, bar.lane + 4]|max %}
           {% endfor %}
-          <div class="chip-cell" style="grid-column: {{ color_index }}; grid-row: {{ ns.first_row }} / {{ week.lanes + 3 }};">
-            {% for chip in day.chips %}
+          <div class="chip-cell" style="grid-column: {{ color_index }}; grid-row: {{ ns.first_row }} / {{ week.lanes + 4 }};">
+            {% for chip in day.chips if not chip.pinned %}
             {% set color = data.get('palette', {}).get(chip.calendar, {}) %}
             {% set bg = color.get('tentative_bg', color.get('bg', '#455A64')) if chip.status == 'tentative' else color.get('bg', '#455A64') %}
             {% set fg = color.get('tentative_fg', color.get('fg', '#FFFFFF')) if chip.status == 'tentative' else color.get('fg', '#FFFFFF') %}

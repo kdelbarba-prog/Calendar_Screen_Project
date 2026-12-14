@@ -46,10 +46,10 @@ def test_every_week_spells_out_grid_rows_and_full_height_backgrounds(sample_data
     with_bars = _week_html(html, 0)
     without_bars = _week_html(html, 1)
     assert "repeat(" not in html
-    assert re.search(r"grid-template-rows: var\(--date-row-height\) var\(--lane-height\) 1fr;", with_bars)
-    assert re.search(r"grid-template-rows: var\(--date-row-height\) 1fr;", without_bars)
-    assert with_bars.count("grid-row: 1 / span 3;") == 7  # date row + 1 lane + chip row
-    assert without_bars.count("grid-row: 1 / span 2;") == 7  # date row + chip row
+    assert re.search(r"grid-template-rows: var\(--date-row-height\) auto var\(--lane-height\) 1fr;", with_bars)
+    assert re.search(r"grid-template-rows: var\(--date-row-height\) auto 1fr;", without_bars)
+    assert with_bars.count("grid-row: 1 / span 4;") == 7  # date, holiday, 1 lane, chip row
+    assert without_bars.count("grid-row: 1 / span 3;") == 7  # date, holiday, chip row
     assert "grid-row: 1 / -1" not in html
 
 
@@ -331,8 +331,32 @@ def test_chips_move_up_on_days_a_bar_does_not_cross(sample_data: DashboardData) 
     html = _week_html(render_page(DashboardData.model_validate(payload)), 0)
     cells = re.findall(r'class="chip-cell" style="grid-column: (\d); grid-row: ([^;]+);', html)
     rows = {int(col): row for col, row in cells}
-    assert rows[1] == rows[2] == "3 / 4"  # covered by the bar: below lane 0
-    assert all(rows[col] == "2 / 4" for col in range(3, 8))  # free: straight under the date row
+    assert rows[1] == rows[2] == "4 / 5"  # covered by the bar: below lane 0
+    assert all(rows[col] == "3 / 5" for col in range(3, 8))  # free: straight under the date row
 
     js = (PROJECT_ROOT / "static" / "dashboard.js").read_text(encoding="utf-8")
-    assert "bar.lane + 3" in js and "laneCount + 3" in js
+    assert "bar.lane + 4" in js and "laneCount + 4" in js
+
+
+def test_pinned_holiday_chips_sit_above_bars(sample_data: DashboardData) -> None:
+    """Holiday (pinned) chips get their own row between the date row and the bar lanes."""
+    payload = sample_data.model_dump(mode="json")
+    week = payload["calendar"]["weeks"][0]
+    week["lanes"] = 1
+    week["bars"] = [{**week["bars"][0], "lane": 0, "col_start": 0, "col_span": 7}]
+    day = week["days"][2]
+    day["chips"] = [
+        {**day["chips"][0], "title": "Holiday X", "pinned": True},
+        {**day["chips"][0], "title": "Plain Y", "pinned": False},
+    ] if day["chips"] else [
+        {"id": "h", "title": "Holiday X", "time_label": "", "location": None,
+         "calendar": "blue", "status": "normal", "pinned": True},
+        {"id": "p", "title": "Plain Y", "time_label": "", "location": None,
+         "calendar": "blue", "status": "normal", "pinned": False},
+    ]
+    html = _week_html(render_page(DashboardData.model_validate(payload)), 0)
+    holiday = re.search(r'class="holiday-cell" style="grid-column: 3; grid-row: 2;">(.*?)</div>\s*</div>', html, re.S)
+    assert holiday and "Holiday X" in holiday.group(1) and "Plain Y" not in holiday.group(1)
+    assert html.count('class="holiday-cell"') == 1
+    assert 'grid-column: 3; grid-row: 4 / 5;' in html  # chips below the full-week bar
+    assert "Plain Y" in html.split('grid-row: 4 / 5;', 1)[1]
