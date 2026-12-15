@@ -7,7 +7,8 @@ import logging.handlers
 from pathlib import Path
 
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
-LOG_PATH = Path("logs") / "dashboard.log"
+PI_LOG_DIR = Path("/var/log/dashboard")  # tmpfs on the Pi (see deploy/var-log-dashboard.mount)
+LOG_PATH = (PI_LOG_DIR if PI_LOG_DIR.is_dir() else Path("logs")) / "dashboard.log"
 
 
 def setup_logging(level: int = logging.INFO, log_path: Path | None = LOG_PATH) -> None:

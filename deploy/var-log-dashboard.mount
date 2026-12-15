@@ -5,7 +5,7 @@ Description=Volatile dashboard log directory
 What=tmpfs
 Where=/var/log/dashboard
 Type=tmpfs
-Options=size=16m,mode=0755
+Options=size=16m,mode=1777
 
 [Install]
 WantedBy=local-fs.target
