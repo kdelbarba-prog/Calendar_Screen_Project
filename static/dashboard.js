@@ -353,13 +353,19 @@
     applyNightTheme(data);
   }
 
+  let dataFailures = 0;
+
   async function pollData() {
     try {
       const response = await fetch(`data.json?ts=${Date.now()}`, { cache: "no-store" });
       if (!response.ok) throw new Error(`data.json returned ${response.status}`);
       updateDashboard(await response.json());
-    } catch (_error) {
-      offlineIndicator.classList.remove("is-hidden");
+      dataFailures = 0;
+    } catch (error) {
+      dataFailures += 1;
+      console.warn(`data.json poll failed (${dataFailures} in a row):`, error);
+      // One missed poll is common (re-render, Wi-Fi blip); only flag offline on repeated failures.
+      if (dataFailures >= 2) offlineIndicator.classList.remove("is-hidden");
     }
     await pollClientConfig();
   }
