@@ -18,7 +18,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/calendar-screen/cache /opt/calendar-screen/output
+ReadWritePaths=/opt/calendar-screen/cache /opt/calendar-screen/output /var/log/dashboard
 
 # Enable only after adding systemd watchdog notifications to the application:
 # WatchdogSec=60

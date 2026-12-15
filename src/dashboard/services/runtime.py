@@ -34,21 +34,23 @@ from dashboard.services.fetch_once import (
 
 logger = logging.getLogger(__name__)
 CONNECTIVITY_INTERVAL = timedelta(seconds=60)
-CONNECTIVITY_TIMEOUT_SECONDS = 2.0
+CONNECTIVITY_TIMEOUT_SECONDS = 3.0
+CONNECTIVITY_TARGETS = (("1.1.1.1", 443), ("8.8.8.8", 443), ("9.9.9.9", 443))
 METRICS_INTERVAL = timedelta(hours=1)
 JITTER_FRACTION = 0.1
 
 
 def check_connectivity() -> bool:
-    """Perform a lightweight outbound TCP check without making an HTTP request."""
-    try:
-        with socket.create_connection(
-            ("1.1.1.1", 443),
-            timeout=CONNECTIVITY_TIMEOUT_SECONDS,
-        ):
-            return True
-    except OSError:
-        return False
+    """Outbound TCP check against several public hosts; online if any one answers."""
+    errors = []
+    for host, port in CONNECTIVITY_TARGETS:
+        try:
+            with socket.create_connection((host, port), timeout=CONNECTIVITY_TIMEOUT_SECONDS):
+                return True
+        except OSError as exc:
+            errors.append(f"{host}:{port} {type(exc).__name__}")
+    logger.warning("Connectivity check failed for all targets (%s).", "; ".join(errors))
+    return False
 
 
 class DashboardRuntime:
@@ -231,11 +233,17 @@ class DashboardRuntime:
             logger.warning("Connectivity check failed (%s).", type(exc).__name__)
             connected = False
         if connected:
+            if self.offline:
+                logger.info("Connectivity restored.")
             self._connectivity_failures = 0
             self.offline = False
         else:
             self._connectivity_failures += 1
             self.offline = self._connectivity_failures >= 2
+            logger.warning(
+                "Connectivity failure %d (offline indicator shows at 2).",
+                self._connectivity_failures,
+            )
 
     def _safe_health_label(self, value: str) -> str:
         """Redact configured feed URLs and URL-shaped labels from health output."""
