@@ -24,7 +24,7 @@ from dashboard.models import (
     WeatherSnapshot,
 )
 from dashboard.services.agenda import merge_events
-from dashboard.services.month_layout import layout_calendar
+from dashboard.services.month_layout import layout_calendar, week_start
 from dashboard.sources import (
     create_calendar_source,
     fetch_weather,
@@ -57,8 +57,10 @@ def fetch_once(
 
     events: list[Event] = []
     source_statuses: list[SourceStatus] = []
-    day_start = datetime.combine(local_now.date(), time.min, tzinfo=tz)
-    fetch_end = day_start + timedelta(days=7 * config.calendar_view.max_weeks)
+    # Fetch from the start of the displayed week (not today) so events on days that have
+    # already passed this week stay visible until their week scrolls off the display.
+    fetch_start = datetime.combine(week_start(local_now.date()), time.min, tzinfo=tz)
+    fetch_end = fetch_start + timedelta(weeks=config.calendar_view.max_weeks)
     for calendar_config in config.calendars:
         if not calendar_config.enabled:
             continue
@@ -86,7 +88,7 @@ def fetch_once(
         )
         try:
             fetched_events = source.fetch_events(
-                start=day_start,
+                start=fetch_start,
                 end=fetch_end,
                 now=local_now,
             )

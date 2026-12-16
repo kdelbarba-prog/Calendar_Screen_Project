@@ -143,7 +143,7 @@ def _prepare_events(
     )
 
 
-def _week_start(today: date, first_weekday: int) -> date:
+def week_start(today: date, first_weekday: int = 6) -> date:
     """Return the first day of the week containing today."""
     if not 0 <= first_weekday <= 6:
         raise ValueError("first_weekday must be between 0 (Monday) and 6 (Sunday)")
@@ -308,7 +308,7 @@ def layout_calendar(
         location_mode=location_mode,
         emoji_by_calendar=emoji_by_calendar,
     )
-    start = _week_start(today, first_weekday)
+    start = week_start(today, first_weekday)
     weeks: list[CalendarWeek] = []
     for index in range(max_weeks):
         result = _layout_week(

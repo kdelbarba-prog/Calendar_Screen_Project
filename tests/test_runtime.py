@@ -145,6 +145,77 @@ def test_fetch_once_isolates_a_raising_calendar_from_other_sources(
     assert "Isolated success" in recovered_titles
 
 
+def test_fetch_once_keeps_earlier_days_of_the_current_week(
+    config,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    sample_weather,
+) -> None:
+    """On Tuesday, Sunday and Monday events of the same week are still fetched and shown."""
+    tuesday = datetime(2026, 12, 15, 23, 0, tzinfo=CHICAGO)
+    calendars = [
+        CalendarConfig(
+            name="Family",
+            url_env_var="FAMILY_URL",
+            color="blue",
+            url=SecretStr("https://family.example/calendar.ics"),
+        )
+    ]
+    config = config.model_copy(update={"calendars": calendars})
+    requested: dict[str, datetime] = {}
+
+    class FakeCalendarSource:
+        def __init__(self, calendar_config, **_kwargs) -> None:
+            self.config = calendar_config
+            self.status = SourceStatus(
+                id="family_url",
+                name="Family",
+                kind="calendar",
+                state="ok",
+                last_success=tuesday,
+                message=None,
+            )
+
+        def fetch_events(self, *, start, end, now):
+            requested["start"] = start
+            requested["end"] = end
+            return [
+                Event(
+                    calendar_name="Family",
+                    color="blue",
+                    title=title,
+                    start=day.replace(hour=10),
+                    end=day.replace(hour=11),
+                    all_day=False,
+                    location=None,
+                    description_short=None,
+                    status="normal",
+                )
+                for title, day in (
+                    ("Sunday event", datetime(2026, 12, 13, tzinfo=CHICAGO)),
+                    ("Monday event", datetime(2026, 12, 14, tzinfo=CHICAGO)),
+                )
+                if start <= day
+            ]
+
+    monkeypatch.setattr("dashboard.services.fetch_once.create_calendar_source", FakeCalendarSource)
+    monkeypatch.setattr(
+        "dashboard.services.fetch_once.fetch_weather", lambda *_a, **_k: sample_weather
+    )
+
+    result = fetch_once(config, now=tuesday, cache_path=tmp_path / "cache" / "state.json")
+
+    # The week starts on Sunday 2026-12-13 and the window covers max_weeks whole weeks.
+    assert requested["start"] == datetime(2026, 12, 13, tzinfo=CHICAGO)
+    assert requested["end"] == datetime(2026, 12, 13, tzinfo=CHICAGO) + timedelta(
+        weeks=config.calendar_view.max_weeks
+    )
+    visible_titles = [
+        chip.title for week in result.calendar.weeks for day in week.days for chip in day.chips
+    ]
+    assert {"Sunday event", "Monday event"} <= set(visible_titles)
+
+
 def test_scheduler_injected_clock_drives_offline_and_stale_transitions(
     config,
     tmp_path: Path,
