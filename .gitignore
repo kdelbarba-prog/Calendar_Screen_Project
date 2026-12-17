@@ -227,3 +227,8 @@ output/
 logs/
 .venv/
 
+config/colors.local.yaml
+config/*.bak
+config/.*.tmp
+.env.bak
+.*.tmp

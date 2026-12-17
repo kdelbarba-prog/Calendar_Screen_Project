@@ -12,7 +12,7 @@ Environment=PYTHONUNBUFFERED=1
 EnvironmentFile=-/opt/calendar-screen/.env
 ExecStart=/opt/calendar-screen/.venv/bin/python -m dashboard run
 Restart=always
-RestartSec=10
+RestartSec=3
 TimeoutStopSec=30
 NoNewPrivileges=true
 PrivateTmp=true

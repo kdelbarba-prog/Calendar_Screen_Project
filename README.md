@@ -40,6 +40,14 @@ Set these per calendar in `config/config.yaml` (copy new keys over from
   `december` (any capitalization). Images are chosen at random and new files
   are picked up without a restart.
 
+## Admin page (optional)
+
+`python -m dashboard admin` starts a loopback-only browser page, for a limited
+time, for adding calendars and editing colors. It is reached through an SSH
+tunnel and never listens on the network. Launch it from your computer with
+`deploy/connect-admin.ps1` (Windows) or `deploy/connect-admin.sh`. See
+[docs/ADMIN.md](./docs/ADMIN.md). Hand-editing the config files still works.
+
 ## Development on Windows
 
 Run `.\dev.ps1` from the repository root (or press Ctrl+Shift+B in VS Code). It
@@ -76,9 +84,9 @@ network refreshes begin.
   `http://<pi-address>:8080/static/colors.html` to see every color in
   `config/colors.yaml` drawn the way the calendar uses it (multi-day bar,
   confirmed event, tentative event), with text-contrast checks. Edit swatches,
-  add or delete colors, then copy or download the generated YAML and replace
-  `config/colors.yaml`, then restart `dashboard.service`. The page does not write
-  files itself. Calendars refer to colors by name via `color:` in
+  add or delete colors, then copy or download the generated YAML. This page does
+  not write files itself; to save colors directly use the admin page (see above),
+  which keeps your edits in `config/colors.local.yaml`. Calendars refer to colors by name via `color:` in
   `config/config.yaml`.
 
 - `python -m dashboard doctor` checks the configuration, source connectivity,

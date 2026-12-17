@@ -43,6 +43,38 @@ def _parse_iso_date(value: str) -> date:
         raise argparse.ArgumentTypeError("date must use YYYY-MM-DD format") from exc
 
 
+def _run_admin_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """Start the admin page using settings from config.yaml (defaults if it is unusable)."""
+    from dashboard.admin.server import run_admin
+    from dashboard.admin.store import AdminPaths, ConfigStore
+
+    store = ConfigStore(AdminPaths.for_project())
+    settings = store.admin_settings()
+    minutes = settings.session_minutes if args.minutes is None else args.minutes
+    port = settings.port if args.port is None else args.port
+    if minutes < 0:
+        parser.error("--minutes cannot be negative")
+    if not 1 <= port <= 65535:
+        parser.error("--port must be between 1 and 65535")
+    if minutes == 0 and not settings.enabled:
+        parser.error(
+            "--minutes 0 (no time limit) needs 'admin: enabled: true' in config/config.yaml; "
+            "otherwise use a timed session"
+        )
+    try:
+        return run_admin(
+            store,
+            port=port,
+            minutes=minutes,
+            idle_minutes=settings.idle_minutes,
+            announce=lambda message: (sys.stdout.write(message), sys.stdout.flush()),
+            stop_on_stdin_eof=args.exit_on_stdin_eof,
+        )
+    except OSError as exc:
+        logger.error("Could not start the admin page on port %d (%s).", port, exc.strerror or type(exc).__name__)
+        return 1
+
+
 def main() -> int:
     """Run the requested dashboard command."""
     parser = argparse.ArgumentParser(description="Calendar screen dashboard")
@@ -83,6 +115,22 @@ def main() -> int:
     commands.add_parser(
         "doctor",
         help="check configuration and Raspberry Pi deployment health",
+    )
+    admin_parser = commands.add_parser(
+        "admin",
+        help="start the loopback-only admin page for a limited time (reach it via SSH tunnel)",
+    )
+    admin_parser.add_argument(
+        "--minutes",
+        type=int,
+        help="stop after this many minutes (default: admin.session_minutes; 0 = no limit, "
+        "only when admin.enabled is true)",
+    )
+    admin_parser.add_argument("--port", type=int, help="loopback port (default: admin.port)")
+    admin_parser.add_argument(
+        "--exit-on-stdin-eof",
+        action="store_true",
+        help="also stop when standard input closes (used by the SSH helper script)",
     )
     render_parser = commands.add_parser(
         "render",
@@ -279,6 +327,9 @@ def main() -> int:
             logger.error("Dashboard runtime failed (%s).", type(exc).__name__)
             return 1
         return 0
+
+    if args.command == "admin":
+        return _run_admin_command(args, parser)
 
     if args.command == "doctor":
         try:

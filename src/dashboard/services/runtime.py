@@ -22,9 +22,10 @@ from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
-from dashboard.config import DashboardConfig, PROJECT_ROOT
+from dashboard.config import DashboardConfig, PROJECT_ROOT, load_config
 from dashboard.models import DashboardData, DashboardStatus, SourceStatus
 from dashboard.renderer import RenderError, client_options_for, render_output
+from dashboard.services.config_watch import restart_supported, watch_config, watched_paths
 from dashboard.services.fetch_once import (
     DEFAULT_CACHE_PATH,
     empty_dashboard_data,
@@ -428,10 +429,25 @@ def run_dashboard(config: DashboardConfig, *, dev: bool = False) -> None:
             name="dashboard-dev-watch",
             daemon=True,
         )
+    def on_config_change() -> None:
+        if restart_supported():
+            logger.info("Configuration changed; restarting to apply it.")
+            stop_event.set()
+        else:
+            logger.info("Configuration changed; restart the dashboard to apply it.")
+
+    config_thread = threading.Thread(
+        target=watch_config,
+        args=(stop_event, watched_paths()),
+        kwargs={"validate": load_config, "on_valid_change": on_config_change},
+        name="dashboard-config-watch",
+        daemon=True,
+    )
     previous_sigterm = signal.getsignal(signal.SIGTERM)
     signal.signal(signal.SIGTERM, lambda _signum, _frame: stop_event.set())
     server_thread.start()
     scheduler_thread.start()
+    config_thread.start()
     if watcher_thread is not None:
         watcher_thread.start()
         logger.info("Development mode: watching templates/ and static/ (config changes need a restart).")
