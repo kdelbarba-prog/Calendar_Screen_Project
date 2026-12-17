@@ -22,6 +22,7 @@ WeatherIconKey = Literal[
     "rain",
     "showers",
     "snow",
+    "sleet",
     "thunderstorm",
     "windy",
     "unknown",

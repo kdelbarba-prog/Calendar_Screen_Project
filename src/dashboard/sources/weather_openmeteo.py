@@ -20,7 +20,7 @@ from dashboard.models import (
 )
 from dashboard.sources.weather_base import WeatherProvider, WeatherProviderError
 from dashboard.sources.weather_common import (
-    icon_for_condition,
+    icon_for_family,
     normalize_current,
     parse_datetime,
     round_snapshot,
@@ -40,13 +40,13 @@ _WMO_CONDITIONS = {
     51: ("Light drizzle", "rain"),
     53: ("Drizzle", "rain"),
     55: ("Dense drizzle", "rain"),
-    56: ("Freezing drizzle", "rain"),
-    57: ("Freezing drizzle", "rain"),
+    56: ("Freezing drizzle", "sleet"),
+    57: ("Freezing drizzle", "sleet"),
     61: ("Light rain", "rain"),
     63: ("Rain", "rain"),
     65: ("Heavy rain", "rain"),
-    66: ("Freezing rain", "rain"),
-    67: ("Heavy freezing rain", "rain"),
+    66: ("Freezing rain", "sleet"),
+    67: ("Heavy freezing rain", "sleet"),
     71: ("Light snow", "snow"),
     73: ("Snow", "snow"),
     75: ("Heavy snow", "snow"),
@@ -208,7 +208,7 @@ class OpenMeteoWeatherProvider(WeatherProvider):
             str(current_data.get("time", now.isoformat())),
             self.timezone,
         )
-        condition, _ = _condition(current_data.get("weather_code"))
+        condition, family = _condition(current_data.get("weather_code"))
         is_day = bool(current_data.get("is_day", 1))
         current = normalize_current(
             temp=float(current_data["temperature_2m"]),
@@ -216,6 +216,7 @@ class OpenMeteoWeatherProvider(WeatherProvider):
             condition=condition,
             precip_chance=None,
             is_day=is_day,
+            icon_family=family,
         )
 
         hourly_data = payload["hourly"]
@@ -239,13 +240,13 @@ class OpenMeteoWeatherProvider(WeatherProvider):
                 )
                 code = hourly_codes[index] if index < len(hourly_codes) else None
                 daytime = bool(hourly_days[index]) if index < len(hourly_days) else 6 <= forecast_time.hour < 18
-                condition, _ = _condition(code)
+                _, family = _condition(code)
                 hourly.append(
                     HourlyForecast(
                         time=forecast_time,
                         temp=float(hourly_temps[index]),
                         precip_chance=chance,
-                        icon_key=icon_for_condition(condition, is_day=daytime),
+                        icon_key=icon_for_family(family, is_day=daytime),
                     )
                 )
                 if len(hourly) >= 24:
@@ -269,14 +270,14 @@ class OpenMeteoWeatherProvider(WeatherProvider):
                 else None
             )
             code = codes[index] if index < len(codes) else None
-            condition, _ = _condition(code)
+            _, family = _condition(code)
             daily.append(
                 DailyForecast(
                     date=date.fromisoformat(str(date_text)),
                     hi=high,
                     lo=low,
                     precip_chance=chance,
-                    icon_key=icon_for_condition(condition, is_day=True),
+                    icon_key=icon_for_family(family, is_day=True),
                 )
             )
 
