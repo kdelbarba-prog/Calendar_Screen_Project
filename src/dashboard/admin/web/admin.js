@@ -11,11 +11,13 @@
   let csrf = "";
   let server = null; // last state returned by the server
   let work = null; // editable copy
-  let baseline = { calendars: "", palette: "" };
+  let baseline = { calendars: "", palette: "", settings: "" };
   let activeTab = "calendars";
   let secondsLeft = null;
   let stopped = false;
   let saving = false;
+  let photos = null; // last background listing from the server
+  let uploading = false;
 
   // ---------------------------------------------------------------- helpers
 
@@ -111,10 +113,12 @@
   }
   const paletteSnapshot = () => JSON.stringify(work.palette);
   const calendarsDirty = () => calendarSnapshot() !== baseline.calendars;
+  const settingsSnapshot = () => JSON.stringify(work.settings);
   const paletteDirty = () => paletteSnapshot() !== baseline.palette;
+  const settingsDirty = () => settingsSnapshot() !== baseline.settings;
 
   function updateDirty() {
-    const dirty = calendarsDirty() || paletteDirty();
+    const dirty = calendarsDirty() || paletteDirty() || settingsDirty();
     $("save").disabled = !dirty || saving || stopped || Boolean(server && server.error);
     $("discard").disabled = !dirty || saving || stopped;
     if (!saving) setStatus(dirty ? "You have unsaved changes." : "", "");
@@ -128,8 +132,12 @@
     work = {
       calendars: state.calendars.map((c) => ({ ...clone(c), url: "" })),
       palette: clone(state.palette),
+      settings: clone(state.settings || {}),
     };
-    baseline = { calendars: calendarSnapshot(), palette: paletteSnapshot() };
+    baseline = { calendars: calendarSnapshot(), palette: paletteSnapshot(), settings: settingsSnapshot() };
+    const zones = $("timezones");
+    zones.textContent = "";
+    for (const name of state.timezones || []) zones.append(h("option", { value: name }));
     const banner = $("banner");
     banner.hidden = !state.error;
     banner.textContent = state.error || "";
@@ -455,16 +463,198 @@
     );
   }
 
+  // ---------------------------------------------------------------- settings tab
+
+  function settingControl(field) {
+    const label = field.label;
+    const current = work.settings[field.path];
+    const set = (value) => {
+      work.settings[field.path] = value;
+      updateDirty();
+    };
+    if (field.kind === "bool") {
+      const input = h("input", { type: "checkbox", "aria-label": label });
+      input.checked = Boolean(current);
+      input.addEventListener("change", () => set(input.checked));
+      return input;
+    }
+    if (field.kind === "choice") {
+      const select = h("select", { "aria-label": label });
+      for (const choice of field.choices) {
+        select.append(h("option", { value: choice === null ? "" : choice, text: choice === null ? "None" : choice }));
+      }
+      select.value = current === null || current === undefined ? "" : current;
+      select.addEventListener("change", () => set(select.value === "" ? null : select.value));
+      return select;
+    }
+    if (field.kind === "int" || field.kind === "float") {
+      const input = h("input", {
+        type: "number", "aria-label": label, min: field.min, max: field.max,
+        step: field.kind === "float" ? "any" : 1,
+      });
+      input.value = current === null || current === undefined ? "" : String(current);
+      input.addEventListener("input", () => {
+        const value = field.kind === "float" ? Number.parseFloat(input.value) : Number.parseInt(input.value, 10);
+        if (Number.isFinite(value)) set(value);
+      });
+      return input;
+    }
+    const input = h("input", {
+      type: "text", "aria-label": label, maxlength: field.kind === "time" ? 5 : 200,
+      autocomplete: "off", spellcheck: "false",
+      placeholder: field.kind === "time" ? "HH:MM" : "",
+      list: field.path === "display.timezone" ? "timezones" : null,
+    });
+    input.value = current === null || current === undefined ? "" : current;
+    input.addEventListener("input", () => set(input.value === "" && field.nullable ? null : input.value));
+    return input;
+  }
+
+  function renderSettings() {
+    const root = $("tab-settings");
+    root.textContent = "";
+    root.append(
+      h("div", { class: "toolbar" }, h("h2", { text: "Settings" })),
+      h("p", { class: "hint", text: "Saving restarts the dashboard so the new settings apply. The server port and this admin page's own settings are only changed by editing config.yaml." }),
+    );
+    for (const [section, title] of server.settings_sections) {
+      const rows = [];
+      for (const field of server.settings_fields.filter((item) => item.section === section)) {
+        const control = settingControl(field);
+        rows.push(h("label", { text: field.label }), field.help ? h("div", {}, control, h("p", { class: "hint", text: field.help })) : control);
+      }
+      root.append(h("article", { class: "card settings" }, h("header", {}, h("h3", { class: "name", text: title })), h("div", { class: "fields" }, rows)));
+    }
+  }
+
+  // ---------------------------------------------------------------- backgrounds tab
+
+  const megabytes = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const sized = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : megabytes(bytes));
+  const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  async function loadPhotos() {
+    try {
+      photos = await api("GET", "/api/backgrounds");
+    } catch (error) {
+      photos = { error: error.message, images: [] };
+    }
+    renderBackgrounds();
+  }
+
+  async function deletePhoto(image) {
+    if (!confirm(`Delete the photo "${image.name}" from the Pi? This cannot be undone.`)) return;
+    try {
+      photos = await api("POST", "/api/backgrounds/delete", { folder: image.folder, name: image.name });
+      setStatus("Photo deleted.", "ok");
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+    renderBackgrounds();
+  }
+
+  async function uploadPhotos(files, month) {
+    uploading = true;
+    renderBackgrounds();
+    let added = 0;
+    const problems = [];
+    for (const [position, file] of files.entries()) {
+      setStatus(`Adding photo ${position + 1} of ${files.length}…`, "");
+      try {
+        const query = new URLSearchParams({ name: file.name, month: month || "" });
+        const response = await fetch(`/api/backgrounds/upload?${query}`, {
+          method: "POST", cache: "no-store", body: file,
+          headers: { "X-CSRF-Token": csrf, "Content-Type": file.type || "application/octet-stream" },
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `Upload failed (${response.status})`);
+        photos = data;
+        added += 1;
+      } catch (error) {
+        problems.push(`${file.name}: ${error.message}`);
+      }
+    }
+    uploading = false;
+    renderBackgrounds();
+    if (problems.length) setStatus(`${added} added. ${problems.join(" ")}`, "error");
+    else setStatus(`${added} photo${added === 1 ? "" : "s"} added. The display picks them up on its next refresh.`, "ok");
+  }
+
+  function photoCard(image) {
+    const query = new URLSearchParams({ folder: image.folder, name: image.name });
+    const where = image.folder
+      ? `${cap(photos.month_names[image.month - 1] || image.folder)} only`
+      : "every month";
+    const badges = [h("span", { class: "badge", text: where })];
+    if (!image.readable) badges.push(h("span", { class: "badge modified", text: "unreadable, skipped" }));
+    else if (image.in_rotation) badges.push(h("span", { class: "badge", text: "showing now" }));
+    return h("article", { class: "card photo" },
+      image.readable
+        ? h("img", { src: `/api/background-thumb?${query}`, alt: image.name, width: 320, height: 180, loading: "lazy" })
+        : h("div", { class: "no-thumb", text: "No preview" }),
+      h("div", { class: "photo-name", text: image.name, title: image.name }),
+      h("div", { class: "hint", text: image.readable ? `${image.width}×${image.height} · ${megabytes(image.bytes)}` : "This file cannot be read." }),
+      h("div", { class: "card-actions" }, badges,
+        h("button", { type: "button", class: "danger small", text: "Delete", onclick: () => deletePhoto(image) })),
+    );
+  }
+
+  function renderBackgrounds() {
+    const root = $("tab-backgrounds");
+    root.textContent = "";
+    if (photos === null) {
+      root.append(h("p", { class: "hint", text: "Loading photos…" }));
+      return;
+    }
+    if (photos.error) {
+      root.append(h("h2", { text: "Backgrounds" }), h("p", { class: "banner-inline", text: photos.error }));
+      return;
+    }
+    const picker = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", multiple: true, "aria-label": "Photos to add", disabled: uploading });
+    const month = h("select", { "aria-label": "Show in", disabled: uploading || !photos.month_folders });
+    month.append(h("option", { value: "", text: "Every month" }));
+    photos.month_names.forEach((name, index) => month.append(h("option", { value: String(index + 1), text: `${cap(name)} only` })));
+    const add = h("button", {
+      type: "button", class: "primary", text: uploading ? "Adding…" : "Add photos", disabled: uploading,
+      onclick: () => {
+        const files = [...picker.files];
+        if (!files.length) {
+          setStatus("Choose one or more photos first.", "error");
+          return;
+        }
+        uploadPhotos(files, month.value);
+      },
+    });
+    const inRotation = photos.images.filter((image) => image.in_rotation).length;
+    root.append(
+      h("div", { class: "toolbar" }, h("h2", { text: "Backgrounds" }), h("span", { class: "spacer" }),
+        picker, month, add),
+      h("p", { class: "hint", text:
+        `Folder: ${photos.folder}/ · ${photos.images.length} photo${photos.images.length === 1 ? "" : "s"}, ${inRotation} showing now · ` +
+        `${sized(photos.free_bytes)} free on the Pi. Photos are added and deleted right away (no Save needed). ` +
+        `Added photos are resized to at most 2400 px and saved as JPEG, which also removes location data.` +
+        (photos.month_folders ? "" : " Month-only photos need “Use month folders” turned on in Settings.") }),
+    );
+    if (!photos.exists) root.append(h("p", { class: "hint", text: "The folder does not exist yet; adding a photo creates it." }));
+    else if (!photos.images.length) root.append(h("p", { class: "empty", text: "No photos yet." }));
+    root.append(h("div", { class: "photos" }, photos.images.map(photoCard)));
+  }
+
   // ---------------------------------------------------------------- shell
 
   function render() {
     renderCalendars();
     renderColors();
+    renderSettings();
+    renderBackgrounds();
+    if (photos === null && activeTab === "backgrounds") loadPhotos();
     for (const button of document.querySelectorAll(".tabs button")) {
       button.classList.toggle("active", button.dataset.tab === activeTab);
     }
     $("tab-calendars").hidden = activeTab !== "calendars";
     $("tab-colors").hidden = activeTab !== "colors";
+    $("tab-settings").hidden = activeTab !== "settings";
+    $("tab-backgrounds").hidden = activeTab !== "backgrounds";
     updateDirty();
   }
 
@@ -479,6 +669,15 @@
     $("timer").textContent = "Stopped";
   }
 
+  function changedSettings() {
+    const before = JSON.parse(baseline.settings);
+    const changed = {};
+    for (const [path, value] of Object.entries(work.settings)) {
+      if (value !== before[path]) changed[path] = value;
+    }
+    return changed;
+  }
+
   async function save() {
     for (const calendar of work.calendars) {
       if (!calendar.name.trim()) {
@@ -491,12 +690,14 @@
     setStatus("Saving…", "");
     const payload = { revision: server.revision };
     if (paletteDirty()) payload.palette = work.palette;
+    if (settingsDirty()) payload.settings = changedSettings();
     if (calendarsDirty()) {
       payload.calendars = work.calendars.map((c) => ({ ...c, url: c.url || undefined }));
     }
     try {
       const state = await api("PUT", "/api/config", payload);
       saving = false;
+      photos = null;
       adopt(state);
       setStatus("Saved. The dashboard reloads itself within a few seconds (on the Pi).", "ok");
     } catch (error) {
@@ -558,7 +759,7 @@
       showStopped("The admin page has been stopped.");
     });
     window.addEventListener("beforeunload", (event) => {
-      if (!stopped && work && (calendarsDirty() || paletteDirty())) {
+      if (!stopped && work && (calendarsDirty() || paletteDirty() || settingsDirty())) {
         event.preventDefault();
         event.returnValue = "";
       }

@@ -114,3 +114,17 @@ input.invalid { border-color: #d65c5c; }
 #status { margin-right: auto; color: #aab6c2; }
 #status.error { color: #ff9e9e; }
 #status.ok { color: #7fd48a; }
+
+#tab-settings .card { max-width: 680px; margin-bottom: 14px; }
+#tab-settings .fields { grid-template-columns: 220px 1fr; }
+#tab-settings .fields input[type="number"] { width: 120px; }
+#tab-settings > .hint { margin: 10px 0 14px; }
+
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.photo img, .photo .no-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: #0d141b; display: block; }
+.photo .no-thumb { display: flex; align-items: center; justify-content: center; color: #7d8b99; }
+.photo .photo-name { margin-top: 8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo .card-actions { margin-top: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.photo .card-actions .danger { margin-left: auto; }
+.banner-inline { color: #ff9b9b; }
+#tab-backgrounds > .hint { margin: 10px 0 14px; }
