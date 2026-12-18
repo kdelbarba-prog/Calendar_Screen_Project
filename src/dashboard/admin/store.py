@@ -28,6 +28,13 @@ from dotenv import dotenv_values
 from pydantic import SecretStr, ValidationError
 
 from dashboard.admin.envfile import VARIABLE_NAME, EnvValueError, env_keys, patch_env
+from dashboard.admin.settings import (
+    FIELDS,
+    SECTIONS,
+    SettingsError,
+    apply_settings,
+    current_values,
+)
 from dashboard.admin.yaml_patch import YamlPatchError, patch_yaml
 from dashboard.config import (
     CONFIG_DIRECTORY,
@@ -161,6 +168,16 @@ def validate_feed_url(value: str) -> str:
     raise StoreError("The feed URL must start with https:// or webcal://.")
 
 
+def _timezone_names() -> list[str]:
+    """Return the known IANA zone names for the form's suggestions (empty if unavailable)."""
+    try:
+        from zoneinfo import available_timezones
+
+        return sorted(name for name in available_timezones() if "/" in name and not name.startswith(("posix", "right", "Etc")))
+    except Exception:  # noqa: BLE001 - suggestions are optional
+        return []
+
+
 # --------------------------------------------------------------------------- store
 
 
@@ -236,6 +253,10 @@ class ConfigStore:
             "palette": effective,
             "shipped_palette": shipped,
             "calendars": [],
+            "settings": {},
+            "settings_fields": [field.describe() for field in FIELDS],
+            "settings_sections": [list(section) for section in SECTIONS],
+            "timezones": _timezone_names(),
             "error": None,
         }
         raw = self._parse_mapping(snapshot.config_text, "config.yaml")
@@ -246,6 +267,7 @@ class ConfigStore:
             return result
         configured = env_keys(snapshot.env_text) | {k for k, v in os.environ.items() if v}
         result["timezone"] = config.display.timezone
+        result["settings"] = current_values(config)
         result["calendars"] = [
             {
                 "index": index,
@@ -330,6 +352,13 @@ class ConfigStore:
                 new_config_raw, origins, env_changes = self._updated_calendars(
                     update["calendars"], config_raw, config, snapshot.env_text
                 )
+            if update.get("settings") is not None:
+                try:
+                    new_config_raw = apply_settings(
+                        new_config_raw, update["settings"], current_values(config)
+                    )
+                except SettingsError as exc:
+                    raise StoreError(str(exc)) from exc
             new_config = self._validate_new_config(new_config_raw, effective)
 
             new_env_text = self._patched_env(snapshot.env_text, env_changes)
@@ -338,7 +367,7 @@ class ConfigStore:
             try:
                 new_config_text = (
                     patch_yaml(snapshot.config_text, new_config_raw, origins=origins)
-                    if update.get("calendars") is not None
+                    if new_config_raw != config_raw
                     else snapshot.config_text
                 )
                 new_local_text = snapshot.local_text

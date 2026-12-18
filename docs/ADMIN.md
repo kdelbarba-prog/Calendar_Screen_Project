@@ -66,6 +66,10 @@ the login link still works.
   shades from a background color, and see text-contrast warnings. Edits to a
   shipped color are saved separately and can be reset. A color that a calendar
   uses cannot be deleted.
+- **Settings:** the clock and time zone, night dimming, calendar layout, weather
+  (provider, fallback, location, units, refresh, contact address) and the
+  background image rotation. Each value is range-checked before saving, and a
+  change to the image folder must stay inside the project.
 
 Changes appear on the display after a short restart (a few seconds). The running
 dashboard watches the files, checks that the new configuration loads, and only
@@ -77,7 +81,7 @@ Outside systemd the dashboard logs that a restart is needed; set
 
 | Setting | File |
 | --- | --- |
-| Calendars | `config/config.yaml` (created from `config.example.yaml` on the first calendar save) |
+| Calendars and settings | `config/config.yaml` (created from `config.example.yaml` on the first calendar save) |
 | Feed URLs | `.env`, under the variable named by each calendar's `url_env_var` |
 | Added and edited colors | `config/colors.local.yaml` (not tracked by git) |
 | Shipped colors | `config/colors.yaml` (never modified) |
@@ -87,11 +91,11 @@ exactly as written. If a file's layout cannot be edited safely, nothing is saved
 and you are told to edit it by hand. If you edit a file by hand while the page is
 open, the page notices and asks you to reload before saving.
 
-Settings that could cut you off (`server`, `admin`) and the other sections
-(display, weather, calendar view, backgrounds) are still edited in
-`config/config.yaml`; they are not in the page yet.
+Only the settings listed in the Settings tab can be changed from the page. Ones
+that could cut you off (`server`, `admin`) stay hand-edited in `config/config.yaml`.
+Only values you actually change are written, so untouched lines stay as they are.
 
-## Settings
+## Admin settings
 
 ```yaml
 admin:

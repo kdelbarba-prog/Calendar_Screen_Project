@@ -114,3 +114,8 @@ input.invalid { border-color: #d65c5c; }
 #status { margin-right: auto; color: #aab6c2; }
 #status.error { color: #ff9e9e; }
 #status.ok { color: #7fd48a; }
+
+#tab-settings .card { max-width: 680px; margin-bottom: 14px; }
+#tab-settings .fields { grid-template-columns: 220px 1fr; }
+#tab-settings .fields input[type="number"] { width: 120px; }
+#tab-settings > .hint { margin: 10px 0 14px; }
