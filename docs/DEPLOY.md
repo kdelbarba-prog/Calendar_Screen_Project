@@ -5,6 +5,9 @@ Bookworm with its Wayland/labwc desktop, a portrait 4K display, and this
 project checked out at `/opt/calendar-screen`. The app runs as the unprivileged
 `wallcalendar` user. Do not run the dashboard service as root.
 
+For day-to-day commands (restarting the app or the browser, reading logs,
+updating, display tools) see the [command reference](./COMMANDS.md).
+
 ## Install
 
 Clone the repository to the deployment path, then run the idempotent installer:
@@ -141,6 +144,18 @@ renders the current cached data during restart and resumes source refreshes.
 If user service files or kiosk scripts changed, log out/in to re-import the
 Wayland environment and restart the user services. For a code-only update,
 restarting `dashboard.service` is sufficient.
+
+## Restart cheat sheet
+
+```sh
+sudo systemctl restart dashboard.service              # the app (after .env or code changes)
+systemctl --user restart dashboard-kiosk.service      # the browser, as wallcalendar in the desktop
+sudo reboot                                           # the whole Pi
+```
+
+Changes saved from the admin page or in `config/config.yaml` restart the app
+automatically. See [COMMANDS.md](./COMMANDS.md) for the full list, including
+running user services over SSH.
 
 ## Troubleshooting
 

@@ -118,6 +118,13 @@ rotation, 4K mode, keep-awake settings, updates, and troubleshooting. Do not run
 the system-level kiosk installer on Windows, macOS, or a general-purpose Linux
 computer.
 
+## Everyday commands
+
+Restart the app on a Pi kiosk with `sudo systemctl restart dashboard.service`,
+and read its log with `sudo journalctl -u dashboard.service -n 100 --no-pager`.
+The full list (services, logs, updates, display, development) is in
+[docs/COMMANDS.md](./docs/COMMANDS.md).
+
 ## Troubleshooting
 
 - **Python version error:** Check that Python 3.11 or newer is installed. On

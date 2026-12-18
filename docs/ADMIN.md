@@ -45,6 +45,13 @@ browser. Closing the window ends the session. The scripts run the admin as the
 `wallcalendar` account (through `sudo -n`) so that saved files stay readable by
 the dashboard service. If your login is already `wallcalendar`, no sudo is used.
 
+Options: `deploy/connect-admin.sh pi@192.168.1.50 60` and
+`.\deploy\connect-admin.ps1 -PiHost pi@192.168.1.50 -Minutes 60` set the time
+limit in minutes (default 30). The environment variables `CALENDAR_PI_HOST`,
+`CALENDAR_ADMIN_PORT` (default 8081), `CALENDAR_APP_DIR` (default
+`/opt/calendar-screen`) and `CALENDAR_RUN_AS` (default `wallcalendar`) change
+the defaults.
+
 By hand, in two steps:
 
 ```sh
@@ -84,6 +91,14 @@ dashboard watches the files, checks that the new configuration loads, and only
 then restarts through systemd. An invalid configuration is logged and ignored.
 Outside systemd the dashboard logs that a restart is needed; set
 `DASHBOARD_RESTART_ON_CONFIG_CHANGE=1` to make it exit on a change anyway.
+
+Command-line options of `python -m dashboard admin`: `--minutes N` (time limit;
+`0` means no limit and needs `admin.enabled: true`), `--port N` and
+`--exit-on-stdin-eof` (stop when the SSH connection closes; the helper scripts
+use it). To stop a session early, click **Stop admin** or press `Ctrl+C`. If a
+change needs a restart you do not want to wait for:
+`sudo systemctl restart dashboard.service`. See [COMMANDS.md](./COMMANDS.md) for
+other commands.
 
 ## Where things are saved
 
