@@ -61,3 +61,16 @@ backgrounds:
 server:
   host: 127.0.0.1
   port: 8080
+
+# Optional admin page for editing calendars and colors in a browser. It never
+# listens on the network: it binds to 127.0.0.1 only and is started on demand with
+# `python -m dashboard admin`, then reached through an SSH tunnel (see docs/ADMIN.md).
+# You can ignore this section and keep editing this file by hand.
+admin:
+  # false: `dashboard admin` only runs timed sessions that stop on their own.
+  # true: also allows `--minutes 0` (no automatic stop), for example under systemd.
+  enabled: false
+  port: 8081
+  # Default length of a timed session, and how long it may sit with no browser open.
+  session_minutes: 30
+  idle_minutes: 10

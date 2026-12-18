@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Calendar Screen Admin</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Calendar Screen Admin</h1>
+    <div class="session">
+      <span id="timer"></span>
+      <button id="stop" type="button">Stop admin</button>
+    </div>
+  </header>
+  <div class="layout">
+    <nav class="tabs" aria-label="Sections">
+      <button type="button" data-tab="calendars" class="active">Calendars</button>
+      <button type="button" data-tab="colors">Colors</button>
+    </nav>
+    <main>
+      <div id="banner" role="alert" hidden></div>
+      <section id="tab-calendars"></section>
+      <section id="tab-colors" hidden></section>
+    </main>
+  </div>
+  <footer class="savebar">
+    <span id="status" role="status" aria-live="polite"></span>
+    <button id="reload" type="button" hidden>Reload from disk</button>
+    <button id="discard" type="button">Discard changes</button>
+    <button id="save" type="button" class="primary">Save changes</button>
+  </footer>
+  <script src="/admin.js"></script>
+</body>
+</html>

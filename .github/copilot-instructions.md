@@ -15,8 +15,9 @@ Development: Windows 11 + VS Code. Use pathlib, never hardcode path separators, 
 ## Code standards
 - Type hints everywhere, pydantic models for config and data, `logging` (no print), small modules, docstrings on public functions.
 - Minimize dependencies. Use stdlib `http.server` (no Flask) and no scheduler library. Runtime deps only in requirements.txt (pinned); pytest and ruff in requirements-dev.txt. Do not add a dependency without a clear need.
-- Config lives in `config/`: `config.yaml` (gitignored, `config.example.yaml` committed) and `colors.yaml` (committed). Secrets (ICS URLs, credentials) live in `.env` only. Never log them, and never include them in exception messages, status messages, or /healthz.
+- Config lives in `config/`: `config.yaml` (gitignored, `config.example.yaml` committed), `colors.yaml` (committed) and `colors.local.yaml` (gitignored, layered over `colors.yaml`). Secrets (ICS URLs, credentials) live in `.env` only. Never log them, and never include them in exception messages, status messages, or /healthz.
 - Frontend: no CDNs, no frameworks, vanilla JS, no blur/shadow/backdrop-filter/animations, page under 300KB excluding the background image. Must stay smooth on a Pi 4 at 4K.
+- Admin page (`src/dashboard/admin/`): loopback only, standard library only, feed URLs write-only, no inline scripts. Keep its assets out of `static/` (that folder is served on the kiosk port).
 - Display stays on 24/7: never enable screen blanking, DPMS, or a screensaver.
 ## Testing
 - pytest with fixtures in tests/fixtures; no network calls (mock HTTP). Tests that need real network are marked `live` and skipped by default.

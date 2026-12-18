@@ -10,7 +10,7 @@ This is the single source of truth for the build plan, decisions, data contract,
 - Blocks: clock, local weather, month grid. Optional rotating background image in the non-calendar zone only.
 - Multiple calendars (unlimited; realistically 2-5), ICS feeds first (Google secret address, public iCloud link).
 - Weather: current temp, today's icon, precipitation %, hi/lo, next 5-7 days. Stretch: radar snapshot.
-- Remote access via SSH/VNC only (no admin page).
+- Remote access via SSH/VNC. An optional admin page (docs/ADMIN.md) is reachable only through an SSH tunnel, on demand, and never shown on the kiosk.
 ## Decisions log
  
 | Topic | Decision |

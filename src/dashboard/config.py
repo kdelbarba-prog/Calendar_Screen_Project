@@ -24,6 +24,8 @@ from pydantic import (
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIRECTORY = PROJECT_ROOT / "config"
+PALETTE_FILENAME = "colors.yaml"
+LOCAL_PALETTE_FILENAME = "colors.local.yaml"
 
 
 class ConfigError(ValueError):
@@ -187,6 +189,18 @@ class ServerConfig(StrictModel):
     port: int = Field(default=8080, ge=1, le=65535)
 
 
+class AdminConfig(StrictModel):
+    """Opt-in admin page settings. The page only ever listens on the loopback address."""
+
+    enabled: bool = Field(
+        default=False,
+        description="When false, `dashboard admin` only runs timed sessions (never unlimited).",
+    )
+    port: int = Field(default=8081, ge=1, le=65535)
+    session_minutes: int = Field(default=30, ge=1, le=240)
+    idle_minutes: int = Field(default=10, ge=1, le=120)
+
+
 class DashboardConfig(StrictModel):
     """Validated top-level dashboard configuration."""
 
@@ -196,6 +210,14 @@ class DashboardConfig(StrictModel):
     weather: WeatherConfig
     backgrounds: BackgroundConfig = Field(default_factory=BackgroundConfig)
     server: ServerConfig = Field(default_factory=ServerConfig)
+    admin: AdminConfig = Field(default_factory=AdminConfig)
+
+    @model_validator(mode="after")
+    def admin_port_differs_from_display_port(self) -> "DashboardConfig":
+        """Keep the admin page off the kiosk display's port."""
+        if self.admin.port == self.server.port:
+            raise ValueError("admin.port must differ from server.port")
+        return self
 
 
 class PaletteColor(StrictModel):
@@ -237,19 +259,37 @@ def _read_yaml(path: Path, label: str) -> object:
         raise ConfigError(f"Invalid YAML in {label} file '{path}'{position}.") from exc
 
 
-def load_palette(path: Path | str | None = None) -> dict[str, PaletteColor]:
-    """Load and validate the named color palette."""
-    palette_path = Path(path) if path is not None else CONFIG_DIRECTORY / "colors.yaml"
-    raw_palette = _read_yaml(palette_path, "palette")
+def _load_palette_file(path: Path, *, allow_empty: bool = False) -> dict[str, PaletteColor]:
+    """Read and validate one palette file."""
+    raw_palette = _read_yaml(path, "palette")
+    if raw_palette is None and allow_empty:
+        return {}
     if not isinstance(raw_palette, dict) or not raw_palette:
-        raise ConfigError(f"Palette file '{palette_path}' must contain named colors.")
+        raise ConfigError(f"Palette file '{path}' must contain named colors.")
     try:
         return {
             str(name): PaletteColor.model_validate(values)
             for name, values in raw_palette.items()
         }
     except ValidationError as exc:
-        raise ConfigError(f"Invalid palette in '{palette_path}': {_format_validation_error(exc)}") from exc
+        raise ConfigError(f"Invalid palette in '{path}': {_format_validation_error(exc)}") from exc
+
+
+def load_palette(path: Path | str | None = None) -> dict[str, PaletteColor]:
+    """Load the named color palette.
+
+    With no ``path`` the shipped ``colors.yaml`` is read and then the optional,
+    untracked ``colors.local.yaml`` is layered on top: its entries add new colors
+    or replace a shipped color of the same name. An explicit ``path`` reads only
+    that file.
+    """
+    if path is not None:
+        return _load_palette_file(Path(path))
+    palette = _load_palette_file(CONFIG_DIRECTORY / PALETTE_FILENAME)
+    local_path = CONFIG_DIRECTORY / LOCAL_PALETTE_FILENAME
+    if local_path.exists():
+        palette.update(_load_palette_file(local_path, allow_empty=True))
+    return palette
 
 
 def load_config(

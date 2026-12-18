@@ -115,6 +115,16 @@ sudo journalctl -u dashboard.service -n 100 --no-pager
 sudo journalctl -u dashboard.service -f
 ```
 
+## Admin page
+
+Calendars and colors can optionally be edited in a browser. It is not a standing
+service: start it on demand from your own computer with
+`deploy/connect-admin.ps1` or `deploy/connect-admin.sh` (see
+[ADMIN.md](./ADMIN.md)). It listens on the Pi's loopback address only, so no
+firewall change or open port is needed. The dashboard restarts itself a few
+seconds after you save (`RestartSec=3` in `dashboard.service`); re-run
+`deploy/install.sh` after updating to refresh the installed service file.
+
 ## Update procedure
 
 From the deployment checkout:

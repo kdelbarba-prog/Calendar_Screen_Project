@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import math
+import re
 from datetime import date, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -15,6 +17,8 @@ from dashboard.models import (
     WeatherAlert,
     WeatherSnapshot,
 )
+
+logger = logging.getLogger(__name__)
 
 ICON_KEYS = frozenset(
     {
@@ -29,50 +33,91 @@ ICON_KEYS = frozenset(
         "rain",
         "showers",
         "snow",
+        "sleet",
         "thunderstorm",
         "windy",
         "unknown",
     }
 )
 
-_CONDITION_ICONS = {
-    "clear": "clear_day",
-    "sunny": "clear_day",
-    "mostly sunny": "clear_day",
-    "mostly clear": "clear_day",
-    "fair": "clear_day",
-    "partly cloudy": "partly_cloudy_day",
-    "mostly cloudy": "cloudy",
-    "cloudy": "cloudy",
-    "overcast": "cloudy",
-    "fog": "fog",
-    "foggy": "fog",
-    "mist": "fog",
-    "drizzle": "rain",
-    "rain": "rain",
-    "showers": "rain",
-    "snow": "snow",
-    "flurries": "snow",
-    "sleet": "snow",
-    "thunderstorm": "thunderstorm",
-    "thunderstorms": "thunderstorm",
-    "windy": "windy",
-}
+_THUNDER = re.compile(r"thunder|t-?storm")
+_SNOW = re.compile(r"snow|flurr|blizzard")
+_LIQUID = re.compile(r"rain|drizzle|shower")
+_ICE = re.compile(r"sleet|ice pellet|wintry|freezing (?:rain|drizzle)|\bhail\b")
+_OBSCURED = re.compile(r"\b(?:fog|foggy|mist|haze|hazy|smoke|dust|sand|ash)\b")
+_PARTLY = re.compile(r"partly (?:sunny|cloudy)|(?:few|scattered) clouds")
+_CLOUDY = re.compile(r"cloudy|overcast|broken clouds")
+_CLEAR = re.compile(r"clear|sunny|fair")
+_WINDY = re.compile(r"wind|breez|blustery")
+_SNOW_SHOWERS = re.compile(r"snow showers?")
+
+_reported_unknown: set[str] = set()
+
+
+def _classify(text: str) -> str:
+    """Pick one icon family for provider wording.
+
+    More significant weather wins over milder weather no matter where it appears in
+    the text, so "Snow Showers" is snow (not rain), "Showers And Thunderstorms" is a
+    thunderstorm, and "Partly Sunny" is partly cloudy (not clear). Rain mixed with
+    snow, sleet, ice pellets, hail and freezing rain share the wintry-mix icon.
+    """
+    if _THUNDER.search(text):
+        return "thunderstorm"
+    text = _SNOW_SHOWERS.sub("snow", text)  # "snow showers" is snow, not rain showers
+    has_snow = bool(_SNOW.search(text))
+    has_liquid = bool(_LIQUID.search(text))
+    if _ICE.search(text) or (has_snow and has_liquid):
+        return "sleet"
+    if has_snow:
+        return "snow"
+    if has_liquid:
+        return "rain"
+    if _OBSCURED.search(text):
+        return "fog"
+    if _PARTLY.search(text):
+        return "partly_cloudy_day"
+    if _CLOUDY.search(text):
+        return "cloudy"
+    if _CLEAR.search(text):
+        return "clear_day"
+    if _WINDY.search(text):
+        return "windy"
+    return "unknown"
+
+
+def _apply_daylight(icon: str, is_day: bool) -> str:
+    if not is_day:
+        if icon in {"clear_day", "clear"}:
+            return "clear_night"
+        if icon in {"partly_cloudy_day", "partly_cloudy"}:
+            return "partly_cloudy_night"
+    elif icon == "clear":
+        return "clear_day"
+    elif icon == "partly_cloudy":
+        return "partly_cloudy_day"
+    return icon
 
 
 def icon_for_condition(condition: str, *, is_day: bool = True) -> str:
     """Map provider wording to a shared icon key, including day/night variants."""
     normalized = condition.casefold().strip()
-    icon = next(
-        (value for phrase, value in _CONDITION_ICONS.items() if phrase in normalized),
-        "unknown",
-    )
-    if not is_day:
-        if icon == "clear_day":
-            return "clear_night"
-        if icon == "partly_cloudy_day":
-            return "partly_cloudy_night"
-    return icon
+    icon = _classify(normalized)
+    if icon == "unknown" and normalized and normalized != "unknown" and normalized not in _reported_unknown:
+        _reported_unknown.add(normalized)
+        logger.warning("Weather condition %r has no matching icon; showing the unknown icon.", condition)
+    return _apply_daylight(icon, is_day)
+
+
+def icon_for_family(family: str, *, is_day: bool = True) -> str:
+    """Turn a provider's already-classified icon family into a shared icon key.
+
+    Use this when the provider reports a precise code (such as Open-Meteo's WMO codes)
+    so the icon never depends on guessing from display text.
+    """
+    if family not in ICON_KEYS:
+        return "unknown"
+    return _apply_daylight(family, is_day)
 
 
 def parse_datetime(value: str, tz: ZoneInfo) -> datetime:
@@ -105,13 +150,23 @@ def normalize_current(
     condition: str,
     precip_chance: int | None,
     is_day: bool,
+    icon_family: str | None = None,
 ) -> CurrentWeather:
-    """Build the shared current-conditions model."""
+    """Build the shared current-conditions model.
+
+    ``icon_family`` is used directly when the provider knows the exact condition;
+    otherwise the icon is derived from the ``condition`` wording.
+    """
+    icon_key = (
+        icon_for_family(icon_family, is_day=is_day)
+        if icon_family is not None
+        else icon_for_condition(condition, is_day=is_day)
+    )
     return CurrentWeather(
         temp=temp,
         feels_like=feels_like,
         condition=condition,
-        icon_key=icon_for_condition(condition, is_day=is_day),
+        icon_key=icon_key,
         precip_chance=precip_chance,
     )
 
