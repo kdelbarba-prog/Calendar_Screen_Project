@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from dashboard.admin.backgrounds import MAX_UPLOAD_BYTES, BackgroundError
 from dashboard.admin.feedtest import run_feed_test
 from dashboard.admin.store import ConfigStore, RevisionConflict, StoreError
 
@@ -170,6 +171,8 @@ class AdminHandler(BaseHTTPRequestHandler):
                 self._json(403, {"error": "Missing or wrong security token. Reload the page."})
                 return
             self._write(method, parts.path)
+        except BackgroundError as exc:
+            self._json(400, {"error": str(exc)})
         except StoreError as exc:
             self._json(409 if isinstance(exc, RevisionConflict) else 400, {"error": str(exc)})
         except (TypeError, ValueError):  # json.JSONDecodeError is a ValueError
@@ -188,11 +191,48 @@ class AdminHandler(BaseHTTPRequestHandler):
             self._json(200, self._state())
         elif path == "/api/ping":
             self._json(200, {"ok": True, "seconds_left": self.server.seconds_left()})
+        elif path == "/api/backgrounds":
+            self._json(200, self.server.store.backgrounds().describe())
+        elif path == "/api/background-thumb":
+            query = parse_qs(urlsplit(self.path).query)
+            data = self.server.store.backgrounds().thumbnail(
+                query.get("folder", [""])[0], query.get("name", [""])[0]
+            )
+            self._send(200, data, "image/jpeg")
         else:
             self._text(404, "Not found.")
 
+    def _upload_photo(self) -> None:
+        content_type = self.headers.get("Content-Type", "")
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            raise BackgroundError("The upload was not understood.") from None
+        if length <= 0 or length > MAX_UPLOAD_BYTES:
+            raise BackgroundError(f"Photos must be smaller than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
+        query = parse_qs(urlsplit(self.path).query)
+        month_text = query.get("month", [""])[0]
+        if month_text and not month_text.isdigit():
+            raise BackgroundError("Choose a month from 1 to 12.")
+        data = self.rfile.read(length)
+        if len(data) != length:
+            raise BackgroundError("The upload was cut short. Try again.")
+        library = self.server.store.backgrounds()
+        library.save_upload(
+            data, query.get("name", ["photo"])[0][:200], content_type, int(month_text) if month_text else None
+        )
+        self._json(200, library.describe())
+
     def _write(self, method: str, path: str) -> None:
+        if method == "POST" and path == "/api/backgrounds/upload":
+            self._upload_photo()
+            return
         body = self._json_body()
+        if method == "POST" and path == "/api/backgrounds/delete":
+            library = self.server.store.backgrounds()
+            library.delete(body.get("folder"), body.get("name"))
+            self._json(200, library.describe())
+            return
         if method == "PUT" and path == "/api/config":
             logger.info("Admin page: saving configuration changes.")
             self.server.store.apply(body)

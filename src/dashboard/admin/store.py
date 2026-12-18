@@ -288,6 +288,27 @@ class ConfigStore:
         ]
         return result
 
+    # ----- background photos
+
+    def backgrounds(self):
+        """Return a photo library for the configured background folder."""
+        from datetime import UTC, datetime
+        from zoneinfo import ZoneInfo
+
+        from dashboard.admin.backgrounds import BackgroundLibrary
+
+        config = self._validated_config(self._snapshot())
+        try:
+            today = datetime.now(ZoneInfo(config.display.timezone)).date()
+        except Exception:  # noqa: BLE001 - missing tz data must not break photo management
+            today = datetime.now(UTC).date()
+        return BackgroundLibrary(
+            self.paths.env.parent,
+            config.backgrounds.folder,
+            month_folders=config.backgrounds.month_folders,
+            today=today,
+        )
+
     # ----- feed testing
 
     def feed_test_inputs(

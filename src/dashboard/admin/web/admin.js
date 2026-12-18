@@ -16,6 +16,8 @@
   let secondsLeft = null;
   let stopped = false;
   let saving = false;
+  let photos = null; // last background listing from the server
+  let uploading = false;
 
   // ---------------------------------------------------------------- helpers
 
@@ -525,18 +527,134 @@
     }
   }
 
+  // ---------------------------------------------------------------- backgrounds tab
+
+  const megabytes = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const sized = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : megabytes(bytes));
+  const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  async function loadPhotos() {
+    try {
+      photos = await api("GET", "/api/backgrounds");
+    } catch (error) {
+      photos = { error: error.message, images: [] };
+    }
+    renderBackgrounds();
+  }
+
+  async function deletePhoto(image) {
+    if (!confirm(`Delete the photo "${image.name}" from the Pi? This cannot be undone.`)) return;
+    try {
+      photos = await api("POST", "/api/backgrounds/delete", { folder: image.folder, name: image.name });
+      setStatus("Photo deleted.", "ok");
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+    renderBackgrounds();
+  }
+
+  async function uploadPhotos(files, month) {
+    uploading = true;
+    renderBackgrounds();
+    let added = 0;
+    const problems = [];
+    for (const [position, file] of files.entries()) {
+      setStatus(`Adding photo ${position + 1} of ${files.length}…`, "");
+      try {
+        const query = new URLSearchParams({ name: file.name, month: month || "" });
+        const response = await fetch(`/api/backgrounds/upload?${query}`, {
+          method: "POST", cache: "no-store", body: file,
+          headers: { "X-CSRF-Token": csrf, "Content-Type": file.type || "application/octet-stream" },
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `Upload failed (${response.status})`);
+        photos = data;
+        added += 1;
+      } catch (error) {
+        problems.push(`${file.name}: ${error.message}`);
+      }
+    }
+    uploading = false;
+    renderBackgrounds();
+    if (problems.length) setStatus(`${added} added. ${problems.join(" ")}`, "error");
+    else setStatus(`${added} photo${added === 1 ? "" : "s"} added. The display picks them up on its next refresh.`, "ok");
+  }
+
+  function photoCard(image) {
+    const query = new URLSearchParams({ folder: image.folder, name: image.name });
+    const where = image.folder
+      ? `${cap(photos.month_names[image.month - 1] || image.folder)} only`
+      : "every month";
+    const badges = [h("span", { class: "badge", text: where })];
+    if (!image.readable) badges.push(h("span", { class: "badge modified", text: "unreadable, skipped" }));
+    else if (image.in_rotation) badges.push(h("span", { class: "badge", text: "showing now" }));
+    return h("article", { class: "card photo" },
+      image.readable
+        ? h("img", { src: `/api/background-thumb?${query}`, alt: image.name, width: 320, height: 180, loading: "lazy" })
+        : h("div", { class: "no-thumb", text: "No preview" }),
+      h("div", { class: "photo-name", text: image.name, title: image.name }),
+      h("div", { class: "hint", text: image.readable ? `${image.width}×${image.height} · ${megabytes(image.bytes)}` : "This file cannot be read." }),
+      h("div", { class: "card-actions" }, badges,
+        h("button", { type: "button", class: "danger small", text: "Delete", onclick: () => deletePhoto(image) })),
+    );
+  }
+
+  function renderBackgrounds() {
+    const root = $("tab-backgrounds");
+    root.textContent = "";
+    if (photos === null) {
+      root.append(h("p", { class: "hint", text: "Loading photos…" }));
+      return;
+    }
+    if (photos.error) {
+      root.append(h("h2", { text: "Backgrounds" }), h("p", { class: "banner-inline", text: photos.error }));
+      return;
+    }
+    const picker = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", multiple: true, "aria-label": "Photos to add", disabled: uploading });
+    const month = h("select", { "aria-label": "Show in", disabled: uploading || !photos.month_folders });
+    month.append(h("option", { value: "", text: "Every month" }));
+    photos.month_names.forEach((name, index) => month.append(h("option", { value: String(index + 1), text: `${cap(name)} only` })));
+    const add = h("button", {
+      type: "button", class: "primary", text: uploading ? "Adding…" : "Add photos", disabled: uploading,
+      onclick: () => {
+        const files = [...picker.files];
+        if (!files.length) {
+          setStatus("Choose one or more photos first.", "error");
+          return;
+        }
+        uploadPhotos(files, month.value);
+      },
+    });
+    const inRotation = photos.images.filter((image) => image.in_rotation).length;
+    root.append(
+      h("div", { class: "toolbar" }, h("h2", { text: "Backgrounds" }), h("span", { class: "spacer" }),
+        picker, month, add),
+      h("p", { class: "hint", text:
+        `Folder: ${photos.folder}/ · ${photos.images.length} photo${photos.images.length === 1 ? "" : "s"}, ${inRotation} showing now · ` +
+        `${sized(photos.free_bytes)} free on the Pi. Photos are added and deleted right away (no Save needed). ` +
+        `Added photos are resized to at most 2400 px and saved as JPEG, which also removes location data.` +
+        (photos.month_folders ? "" : " Month-only photos need “Use month folders” turned on in Settings.") }),
+    );
+    if (!photos.exists) root.append(h("p", { class: "hint", text: "The folder does not exist yet; adding a photo creates it." }));
+    else if (!photos.images.length) root.append(h("p", { class: "empty", text: "No photos yet." }));
+    root.append(h("div", { class: "photos" }, photos.images.map(photoCard)));
+  }
+
   // ---------------------------------------------------------------- shell
 
   function render() {
     renderCalendars();
     renderColors();
     renderSettings();
+    renderBackgrounds();
+    if (photos === null && activeTab === "backgrounds") loadPhotos();
     for (const button of document.querySelectorAll(".tabs button")) {
       button.classList.toggle("active", button.dataset.tab === activeTab);
     }
     $("tab-calendars").hidden = activeTab !== "calendars";
     $("tab-colors").hidden = activeTab !== "colors";
     $("tab-settings").hidden = activeTab !== "settings";
+    $("tab-backgrounds").hidden = activeTab !== "backgrounds";
     updateDirty();
   }
 
@@ -579,6 +697,7 @@
     try {
       const state = await api("PUT", "/api/config", payload);
       saving = false;
+      photos = null;
       adopt(state);
       setStatus("Saved. The dashboard reloads itself within a few seconds (on the Pi).", "ok");
     } catch (error) {
